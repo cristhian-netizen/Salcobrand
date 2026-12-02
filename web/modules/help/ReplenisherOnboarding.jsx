@@ -24,7 +24,8 @@ export default function ReplenisherOnboarding({user, go}) {
   }, [key, ready, completed, time]);
   function restorePosition() {
     if (pendingTime.current != null && video.current) {
-      video.current.currentTime = pendingTime.current; pendingTime.current = null;
+      if (Math.abs(video.current.currentTime - pendingTime.current) > 0.01) video.current.currentTime = pendingTime.current;
+      pendingTime.current = null;
     }
   }
   function choose(index, play = false) {
@@ -40,7 +41,7 @@ export default function ReplenisherOnboarding({user, go}) {
     if (index >= 0) setSelected(index);
   }
   function reset() {
-    video.current?.pause(); setCompleted([]); choose(0);
+    video.current?.pause(); setCompleted([]); choose(0); video.current?.load();
   }
   return <section className="replenisher-onboarding" aria-labelledby="replenisher-guide-title">
     <div className="onboarding-intro"><div>

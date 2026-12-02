@@ -35,7 +35,7 @@ export default function ReplenisherOnboarding({user, go}) {
   }
   function updateTime() {
     const current = video.current.currentTime;
-    setTime(Math.floor(current));
+    setTime(current);
     const index = ONBOARDING.chapters.findIndex(item => current >= item.start && current < item.end);
     if (index >= 0) setSelected(index);
   }

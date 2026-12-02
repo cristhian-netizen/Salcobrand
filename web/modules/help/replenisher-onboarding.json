@@ -1,0 +1,127 @@
+{
+  "version": "replenisher-onboarding-202612-v1",
+  "duration": 156.708,
+  "video": "/help/replenisher/guia-v1.mp4",
+  "poster": "/help/replenisher/poster-v1.png",
+  "captions": "/help/replenisher/subtitulos-v1.vtt",
+  "chapterTrack": "/help/replenisher/capitulos-v1.vtt",
+  "chapters": [
+    {
+      "id": "bienvenida",
+      "title": "Bienvenida a tu plataforma de reposición",
+      "narration": "Te damos la bienvenida a la plataforma. Al iniciar sesión en tu cuenta personal, verás tus propias mediciones y las notificaciones del analista. Recuerda que desde aquí gestionarás exclusivamente tus capturas en terreno para Salcobrand.",
+      "bullets": [
+        "Ingresa siempre con tu cuenta personal.",
+        "Revisa tus mediciones en la pantalla de inicio.",
+        "Mantente al día con las notificaciones del analista."
+      ],
+      "duration": 15.771,
+      "start": 0,
+      "end": 16.5
+    },
+    {
+      "id": "local",
+      "title": "Selección de tu local asignado",
+      "narration": "Para comenzar, selecciona escanear góndola. Puedes filtrar por región y comuna, o buscar directamente por código o nombre del local. Solo verás tus puntos de venta asignados. Si falta alguno, comunícate con tu administrador.",
+      "bullets": [
+        "Inicia una nueva captura escaneando la góndola.",
+        "Filtra o busca tu punto de venta.",
+        "Solicita a tu administrador los locales faltantes."
+      ],
+      "duration": 14.851,
+      "start": 16.5,
+      "end": 32.083
+    },
+    {
+      "id": "clasificacion",
+      "title": "Clasificación y revisión del planograma",
+      "narration": "Elige la categoría y las subcategorías presentes. Si existe una referencia de planograma asociada, aparecerá para que la revises. Sin planograma igual detectaremos productos y caras, pero no podremos calcular el cumplimiento contra la planificación.",
+      "bullets": [
+        "Selecciona la categoría y subcategorías correspondientes.",
+        "Revisa el planograma si se encuentra disponible.",
+        "Sin planograma no se calcula el cumplimiento."
+      ],
+      "duration": 16.331,
+      "start": 32.083,
+      "end": 49.125
+    },
+    {
+      "id": "gondola",
+      "title": "Configuración del tipo de góndola",
+      "narration": "Selecciona un tipo de góndola precargado para ver sus medidas y ampliar su foto. Si no hay tipos asociados o usas el modo manual, ingresa los niveles y profundidades en centímetros, y el ancho opcional.",
+      "bullets": [
+        "Elige un tipo de góndola ya precargado.",
+        "Haz clic en la foto para ampliarla.",
+        "En modo manual ingresa las medidas solicitadas."
+      ],
+      "duration": 15.091,
+      "start": 49.125,
+      "end": 64.917
+    },
+    {
+      "id": "fotos",
+      "title": "Captura y orden de las fotografías",
+      "narration": "Toma o elige hasta seis fotos nítidas, de frente y con buena luz, evitando reflejos. Para góndolas largas, ordénalas de izquierda a derecha asegurando un traslape. Revisa, quita o reordena las imágenes antes de enviarlas.",
+      "bullets": [
+        "Sube hasta seis fotos claras y frontales.",
+        "Ordena de izquierda a derecha con traslape.",
+        "Revisa y ajusta las fotos antes de enviar."
+      ],
+      "duration": 19.491,
+      "start": 64.917,
+      "end": 85.125
+    },
+    {
+      "id": "analizar",
+      "title": "Proceso de análisis de la góndola",
+      "narration": "Pulsa analizar góndola una sola vez y espera. Si se interrumpe la conexión, revisa el historial y recupera el resultado cuando esté disponible antes de reenviar. Así evitarás duplicados. El tiempo de espera puede variar.",
+      "bullets": [
+        "Presiona el botón de analizar una vez.",
+        "Si hay interrupciones, revisa siempre el historial.",
+        "Recupera resultados pendientes para no duplicar envíos."
+      ],
+      "duration": 20.051,
+      "start": 85.125,
+      "end": 105.917
+    },
+    {
+      "id": "resultado",
+      "title": "Revisión de resultados y puntaje obtenido",
+      "narration": "Consulta tu puntaje, las caras detectadas y los productos. Recuerda que el puntaje no es precisión y el cumplimiento requiere un planograma. Tú consultas esta información inicial, pero la revisión final siempre depende del analista.",
+      "bullets": [
+        "Revisa el desglose de tu puntaje obtenido.",
+        "El cumplimiento exige posiciones esperadas del planograma.",
+        "El analista realizará la revisión final."
+      ],
+      "duration": 16.171,
+      "start": 105.917,
+      "end": 122.792
+    },
+    {
+      "id": "seguimiento",
+      "title": "Seguimiento de tus mediciones en terreno",
+      "narration": "En la sección mediciones puedes filtrar tus propias capturas por fecha, local o estado, y descargar un Excel individual. Cuando el analista apruebe o rechace tu envío, recibirás la notificación y sus observaciones en inicio.",
+      "bullets": [
+        "Filtra y busca tus capturas fácilmente.",
+        "Descarga el detalle individual en formato Excel.",
+        "Recibe notificaciones de aprobación o rechazo."
+      ],
+      "duration": 17.811,
+      "start": 122.792,
+      "end": 141.333
+    },
+    {
+      "id": "soporte",
+      "title": "Ayuda, soporte y configuración de cuenta",
+      "narration": "Encuentra esta guía en ayuda y soporte, y cambia tu contraseña en mi cuenta. Si reportas incidencias al administrador, indica el local y número de medición sin compartir claves. ¡Anímate e inicia tu primera captura!",
+      "bullets": [
+        "Cambia tu contraseña desde tu propia cuenta.",
+        "Reporta problemas indicando local y número exacto.",
+        "Nunca compartas tus contraseñas con otras personas."
+      ],
+      "duration": 14.651,
+      "start": 141.333,
+      "end": 156.708
+    }
+  ]
+}

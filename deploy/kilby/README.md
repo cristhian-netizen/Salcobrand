@@ -180,3 +180,21 @@ pesos base/efectivos, aportes, valor previo al redondeo y rangos de clasificacio
 Los componentes sin datos se excluyen; los ceros participan. La interfaz compartida
 de Escanear y Mediciones muestra el desglose sin recalcular el puntaje ni alterar
 las detecciones. La confianza y el cumplimiento de planograma se explican aparte.
+
+
+## Guía audiovisual del Reponedor
+
+Ayuda y soporte está habilitado para Reponedor. Su primer bloque contiene un
+video ilustrativo en español con nueve capítulos, narración, subtítulos WebVTT,
+transcripción, enlaces a módulos autorizados y avance local por cuenta/cliente.
+No se conceden permisos de administración, revisión, entrenamiento o dashboards.
+
+El material versionado vive en web/public/help/replenisher y sus capítulos en
+web/modules/help/replenisher-onboarding.json. El MP4 usa H.264/AAC con faststart;
+Nginx sirve MP4, PNG y WebVTT con sus tipos correctos y permite búsquedas por rango.
+Los datos mostrados son ejemplos; reproducir el tutorial no envía fotos al modelo.
+
+El guion fue preparado con Gemini 3.1 Pro y la voz con Gemini 2.5 Pro TTS. La clave
+se utilizó solo durante la producción y no forma parte del código ni del runtime.
+Para actualizar el material, incrementar la versión de archivos y metadatos, y
+mantener alineados capítulos, subtítulos y duración real del video.

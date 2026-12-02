@@ -1,6 +1,8 @@
 import {profileOf} from '../../lib/profiles.mjs';
 
 const STEP = {
+  replenisherFollowup: {title: 'Sigue la decisión del Analista', text: 'Consulta en Inicio las notificaciones de aprobación o rechazo y lee su observación. Revisa tus alertas y, si corresponde, prepara una nueva captura siguiendo las indicaciones. Solo el Analista puede aprobar o rechazar.', view: 'inicio'},
+  account: {title: 'Cuida tu acceso y pide ayuda', text: 'Desde el menú de usuario abre Mi cuenta para cambiar tu contraseña. Si falta un local o un tipo de góndola, consulta al Administrador. Al pedir soporte indica el PDV y el número de medición, sin compartir claves.', view: 'cuenta'},
   settings: {title: 'Define los parámetros', text: 'En Configuración guarda los tipos de PDV y las categorías y subcategorías. Después crea marcas/submarcas eligiendo una subcategoría existente; la categoría se completa automáticamente. Cada cuadro tiene su propio botón de guardar.', view: 'configuracion'},
   infrastructure: {title: 'Crea el catálogo de góndolas', text: 'En Infraestructura crea, modifica o elimina tipos de góndola y registra sus medidas, niveles y foto de referencia. La foto se puede ver en miniatura y ampliar al hacer clic.', view: 'infraestructura'},
   stores: {title: 'Registra los PDV y sus estructuras', text: 'En Puntos de venta completa código, nombre, tipo, región, comuna y encargado. Asigna aquí los tipos y cantidades de góndola. Las asignaciones se hacen en PDV, no en Infraestructura.', view: 'pdv'},
@@ -17,6 +19,13 @@ const STEP = {
 };
 
 const ROLES = {
+  replenisher: {
+    title: 'De tu primera captura al seguimiento',
+    overview: 'Como Reponedor realizas mediciones en tus puntos de venta asignados, consultas tus resultados y recibes las decisiones del Analista en Inicio.',
+    limits: 'No puedes aprobar o rechazar mediciones, resolver hallazgos, administrar locales o catálogos, entrenar el modelo ni acceder a Dashboards o reportes generales. El Administrador gestiona tus locales y accesos.',
+    steps: ['capture', 'history', 'replenisherFollowup', 'account'],
+    modules: ['inicio', 'escanear', 'mediciones', 'alertas', 'cuenta'],
+  },
   admin: {
     title: 'Prepara la operación de tu organización',
     overview: 'Como Administrador configuras locales, infraestructura, catálogos, personas y parámetros, y consultas los resultados.',
@@ -64,7 +73,7 @@ const COMMON_FAQ = [
   {title: '¿Por qué no veo los mismos módulos que otra persona?', text: 'El menú depende de tu perfil, del ámbito de PDV y de los módulos habilitados para el cliente. El Administrador gestiona las cuentas y asignaciones. Cada persona debe usar su propia cuenta.'},
   {title: '¿Qué significa que una cuenta esté suspendida o de baja?', text: 'Suspendido permite iniciar sesión y consultar, pero bloquea las modificaciones. De baja bloquea el acceso. El Administrador revisa la vigencia en Personas y roles.'},
   {title: '¿Por qué faltan lecturas, productos o locales?', text: 'Comprueba los filtros y los PDV asignados. Localhost y producción pueden usar bases distintas: la información de producción no aparece automáticamente en desarrollo. Si faltan datos, consulta al Administrador antes de volver a cargarlos.'},
-  {title: '¿Qué mediciones cuentan para el desempeño?', text: 'Solo las aprobadas. Las rechazadas y las que están En revisión no forman parte de esas métricas, aunque puedes consultarlas y exportarlas según los filtros. Los indicadores manuales requieren sus detalles y confirmaciones.'},
+  {title: '¿Qué mediciones cuentan para el desempeño?', text: 'Solo las aprobadas. Las rechazadas y las que están En revisión no forman parte de esas métricas, aunque puedes consultarlas y exportarlas según los filtros.'},
   {title: '¿La plataforma conoce las ventas o las unidades ocultas?', text: 'Las fotos y los detalles confirmados aportan evidencia visible. La capacidad teórica por dimensiones no confirma unidades ocultas. Ventas, inventario ERP y despachos requieren una fuente verificada e integración adicional; no se generan automáticamente.'},
 ];
 const CAPTURE_FAQ = [
@@ -79,5 +88,5 @@ export function helpFor(user) {
   const enabled = key => user?.tenant?.modules?.[key] !== false;
   return {...content, role, steps: content.steps.map(key => STEP[key]).filter(step => !step.module || enabled(step.module)),
     modules: content.modules.filter(view => view !== 'planogramas' || enabled('planograms')),
-    faqs: [...(role === 'analyst' ? CAPTURE_FAQ : []), ...COMMON_FAQ], photos: role === 'analyst'};
+    faqs: [...(role === 'analyst' ? CAPTURE_FAQ : role === 'replenisher' ? CAPTURE_FAQ.slice(1) : []), ...COMMON_FAQ], photos: ['analyst','replenisher'].includes(role)};
 }

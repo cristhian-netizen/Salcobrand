@@ -20,7 +20,7 @@ export const MODULES = [
   ['usuarios', 'Personas y roles', 'people', ['admin']],
   ['cuenta', 'Mi cuenta', 'account', ['replenisher', 'analyst', 'viewer', 'admin','local-neura']],
   ['configuracion', 'Configuración', 'settings', ['admin']],
-  ['ayuda', 'Ayuda y soporte', 'help', ['analyst', 'viewer', 'admin']],
+  ['ayuda', 'Ayuda y soporte', 'help', ['replenisher', 'analyst', 'viewer', 'admin']],
   // Keys of external APIs (Neuravision on Kilby). Admin edits; Superusuario sees status only, never a key.
   ['apis', 'APIs', 'link', ['admin', 'viewer']],
 ];

@@ -1,10 +1,10 @@
 {
   "version": "replenisher-onboarding-202612-v1",
   "duration": 156.708,
-  "video": "/help/replenisher/guia-v1.mp4",
-  "poster": "/help/replenisher/poster-v1.png",
-  "captions": "/help/replenisher/subtitulos-v1.vtt",
-  "chapterTrack": "/help/replenisher/capitulos-v1.vtt",
+  "video": "/help/replenisher/guia-v2.mp4",
+  "poster": "/help/replenisher/poster-v2.png",
+  "captions": "/help/replenisher/subtitulos-v2.vtt",
+  "chapterTrack": "/help/replenisher/capitulos-v2.vtt",
   "chapters": [
     {
       "id": "bienvenida",

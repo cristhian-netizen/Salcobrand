@@ -8,6 +8,7 @@ import {useApi, Header, Card, Loading, Empty, ErrorBox, Modal, Pill} from '../sb
 import {SaveForm, StatusField, sortByName, enc} from './shared';
 import StoreExcel from './StoreExcel';
 import ShelfPhoto from './ShelfPhoto';
+import InstanceClassification from './InstanceClassification';
 
 export default function Stores({notify}) {
   const [deleted, setDeleted] = useState(false);
@@ -58,6 +59,9 @@ function StoreForm({store, catalog, onSaved, onClose}) {
   const [quantities, setQuantities] = useState({});
   const [instanceEdits, setInstanceEdits] = useState({});
   const [newNames, setNewNames] = useState({});
+  const [newClassifications, setNewClassifications] = useState({});
+  const classificationOf = item => instanceEdits[item.id]?.classification ?? item.product_classification ?? {};
+  const categories = infrastructure.data?.categories || {};
   const activeInstances = (infrastructure.data?.instances || []).filter(item => item.active);
   const currentType = item => instanceEdits[item.id]?.type_id ?? item.type_id;
   const currentQuantity = type => Number(quantities[type.id] ?? assignment(type)?.quantity ?? 0);
@@ -77,8 +81,8 @@ function StoreForm({store, catalog, onSaved, onClose}) {
   const payload = () => {
     if (!infrastructure.data || infrastructure.loading || infrastructure.error) throw Error('Espera a que se cargue el catálogo de góndolas.');
     return {...Object.fromEntries(['name','store_type','region','commune','address','manager','status','description', store.code ? 'version' : 'code'].map(k => [k, form[k]])),
-      instances:activeInstances.filter(item => instanceEdits[item.id]).map(item => ({id:item.id, version:item.version, type_id:currentType(item), label:instanceEdits[item.id]?.label ?? item.label ?? ''})),
-      new_instances:infrastructure.data.types.flatMap(type => Array.from({length:Math.max(0,currentQuantity(type)-activeInstances.filter(item => currentType(item)===type.id).length)},(_,index) => ({type_id:type.id,index,label:newNames[type.id+':'+index] || ''}))),
+      instances:activeInstances.filter(item => instanceEdits[item.id]).map(item => ({id:item.id, version:item.version, type_id:currentType(item), label:instanceEdits[item.id]?.label ?? item.label ?? '', ...(instanceEdits[item.id]?.classification || {})})),
+      new_instances:infrastructure.data.types.flatMap(type => Array.from({length:Math.max(0,currentQuantity(type)-activeInstances.filter(item => currentType(item)===type.id).length)},(_,index) => ({type_id:type.id,index,label:newNames[type.id+':'+index] || '', ...(newClassifications[type.id+':'+index] || {})}))),
       assignments:infrastructure.data.types.map(type => ({type_id:type.id,quantity:Number(quantities[type.id] ?? assignment(type)?.quantity ?? 0),version:assignment(type)?.version || 0}))};
   };
   return <SaveForm path={'/api/admin/stores' + (store.code ? '/' + enc(store.code) : '')} method={store.code ? 'PATCH' : 'POST'} payload={payload} onSaved={onSaved} onClose={onClose}>
@@ -98,14 +102,16 @@ function StoreForm({store, catalog, onSaved, onClose}) {
       </div>) : <p>Crea primero los tipos en Infraestructura.</p>}
     </fieldset>
     {infrastructure.data && <fieldset className="full store-instance-editor"><legend>Góndolas de este punto de venta</legend>
-      <p className="sb-hint">El nombre pertenece solo a este PDV. Puedes cambiar el tipo sin eliminar la góndola ni su historial. Las nuevas mediciones usarán las medidas del tipo elegido.</p>
+      <p className="sb-hint">El nombre pertenece solo a este PDV. Puedes cambiar el tipo sin eliminar la góndola ni su historial. Las nuevas mediciones usarán las medidas del tipo elegido. El nombre es texto libre; la clasificación se selecciona del catálogo de Configuración.</p>
       {activeInstances.map(item => <div className="store-instance-row" key={item.id}>
         <label>Nombre de góndola en este PDV<input maxLength={120} value={instanceEdits[item.id]?.label ?? item.label ?? ''} placeholder={`${item.type_name} · Góndola ${item.number}`} onChange={event => editInstance(item,'label',event.target.value)}/></label>
         <label>Tipo de góndola<select value={currentType(item)} onChange={event => editInstance(item,'type_id',event.target.value)}>{sortByName(infrastructure.data.types).map(type => <option key={type.id} value={type.id} disabled={type.status!=='Activo' && type.id!==item.type_id}>{type.name}</option>)}</select></label>
-        <small>{item.readings_count} mediciones · Identidad e historial conservados</small>
+        <InstanceClassification categories={categories} value={classificationOf(item)} onChange={value => editInstance(item,'classification',value)}/>
+        <small>{item.readings_count} {item.readings_count===1 ? 'medición' : 'mediciones'} · Identidad e historial conservados</small>
       </div>)}
       {infrastructure.data.types.flatMap(type => Array.from({length:Math.max(0,currentQuantity(type)-activeInstances.filter(item => currentType(item)===type.id).length)},(_,index) => <div className="store-instance-row" key={type.id+':'+index}>
-        <label>Nombre de góndola nueva en este PDV<input maxLength={120} value={newNames[type.id+':'+index] || ''} placeholder={`${type.name} · Nueva góndola ${index+1}`} onChange={event => setNewNames(values => ({...values,[type.id+':'+index]:event.target.value}))}/></label><span>{type.name}</span>
+        <label>Nombre de góndola nueva en este PDV<input maxLength={120} value={newNames[type.id+':'+index] || ''} placeholder={`${type.name} · Nueva góndola ${index+1}`} onChange={event => setNewNames(values => ({...values,[type.id+':'+index]:event.target.value}))}/></label><label>Tipo de góndola<input value={type.name} disabled/></label>
+        <InstanceClassification categories={categories} value={newClassifications[type.id+':'+index] || {}} onChange={value => setNewClassifications(values => ({...values,[type.id+':'+index]:value}))}/>
       </div>))}
       {!activeInstances.length && !infrastructure.data.types.some(type => currentQuantity(type)>0) && <p className="sb-hint">Asigna una cantidad por tipo para nombrar las góndolas.</p>}
     </fieldset>}

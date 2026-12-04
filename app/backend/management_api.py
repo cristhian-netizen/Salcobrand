@@ -16,14 +16,19 @@ class StoreAssignment(Payload):
     version: StrictInt = Field(ge=0)
 
 
-class StoreInstance(Payload):
+class InstanceClassification(Payload):
+    category: str | None = None
+    subcategories: List[str] | None = None
+
+
+class StoreInstance(InstanceClassification):
     id: str
     type_id: str
     label: str = ""
     version: StrictInt = Field(ge=1)
 
 
-class NewStoreInstance(Payload):
+class NewStoreInstance(InstanceClassification):
     type_id: str
     index: StrictInt = Field(ge=0, le=9999)
     label: str = ""

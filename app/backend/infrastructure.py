@@ -224,7 +224,7 @@ def save_store(values, actor, code=None):
             if item['index'] >= len(candidates):
                 raise ManagementError('Las cantidades cambiaron. Revisa las góndolas nuevas.', 409)
             instance = candidates[item['index']]
-            _edit_instance(conn, instance, {'version':instance['version'], 'label':item['label']}, actor)
+            _edit_instance(conn, instance, {**item, 'version':instance['version']}, actor)
         return saved
 
 
@@ -400,6 +400,11 @@ def _edit_instance(conn, before, values, actor):
     _check_version(before, values['version'])
     label = _text(values.get('label', before['label']), 'Nombre de góndola en este PDV', 120)
     note = _text(values.get('note', before['note']), 'Nota', 1000)
+    classification = json.loads(before.get('classification_json') or '{}')
+    if values.get('category') is not None or values.get('subcategories') is not None:
+        from product_classification import selection, validate
+        classification = selection(values.get('category') or '', subcategories=values.get('subcategories') or [])
+        validate(classification, conn)
     type_id = values.get('type_id', before['type_id'])
     number = before['number']
     if type_id != before['type_id']:
@@ -417,8 +422,8 @@ def _edit_instance(conn, before, values, actor):
                 raise ManagementError('Revisa las cantidades de góndolas antes de cambiar el tipo.', 409)
             _write_assignment(conn, before['store_code'], tid, quantity, assignment)
         number = (conn.execute('SELECT MAX(number) AS n FROM management_instances WHERE store_code=? AND type_id=?', (before['store_code'], type_id)).fetchone()['n'] or 0) + 1
-    conn.execute('UPDATE management_instances SET label=?, note=?, type_id=?, number=?, version=version+1 WHERE id=?',
-                 (label, note, type_id, number, before['id']))
+    conn.execute('UPDATE management_instances SET label=?, note=?, type_id=?, number=?, classification_json=?, version=version+1 WHERE id=?',
+                 (label, note, type_id, number, json.dumps(classification,ensure_ascii=False), before['id']))
     shelf = _row(conn, 'management_shelf_types', 'id', type_id)
     # Point identity and reading snapshots stay intact; only the current display changes.
     conn.execute('UPDATE points SET name=?, gondola_id=? WHERE id=?',
@@ -452,7 +457,11 @@ def infrastructure_state(store_code=None):
         assignments = [r for r in assignments if r["store_code"] == store_code]
         instances = [r for r in instances if r["store_code"] == store_code]
         unlinked = [r for r in unlinked if r["store_id"] == store_code]
-    return {"stores": stores, "types": types, "assignments": assignments, "instances": instances, "unlinked_points": unlinked}
+    for item in instances:
+        item['product_classification'] = json.loads(item.pop('classification_json', '{}') or '{}')
+    import settings_service
+    return {"stores": stores, "types": types, "assignments": assignments, "instances": instances, "unlinked_points": unlinked,
+            "categories": settings_service.read()['state']['catalog']['categories']}
 
 
 def annotate_points(points):
@@ -482,6 +491,7 @@ def annotate_points(points):
             available = available and bool(instance["active"]) and instance["type_status"] == "Activo"
             context = {key: instance[key] for key in ("id", "type_id", "type_name", "number", "label", "note", "width_cm", "height_cm", "kind")}
             context["depths"] = json.loads(instance["depths_json"])
+            context["product_classification"] = json.loads(instance.get("classification_json") or "{}")
         point.update({"can_capture": bool(available), "infrastructure": context})
         if plan and point.get('planogram_id') not in shared_plans:
             point['planogram_classification'] = {key: plan.get(key, '' if key == 'category' else []) for key in ('category', 'subcategories')}

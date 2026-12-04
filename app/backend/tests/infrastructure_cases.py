@@ -297,3 +297,61 @@ class InfrastructureCases:
         foreign_evidence = shelf_validation.observe({'shelf_levels_detected':6}, {'depths':[30]*5}, 'replenisher')
         private = self.db.add_reading('point-c',{**self.analysis,'engine':{'shelf_level_validation':foreign_evidence}},[],captured_by='replenisher')
         self.assertNotIn('level_validation',shelf_validation.for_user(private,self.db.get_user('analyst')))
+
+    def test_instance_product_classification_is_per_row_and_name_is_free_text(self):
+        admin = self.client('admin')
+        categories = {'Cuidado personal':['Desodorantes','Higiene'],'Salud':['Bienestar']}
+        result = self.configure('categories',{'categories':categories})
+        self.assertEqual(result.status_code,200,result.text)
+        shelf = self.create_type()
+        payload = {**self.store_payload(), 'assignments':[{'type_id':shelf['id'],'quantity':2,'version':0}],
+                   'new_instances':[{'type_id':shelf['id'],'index':0,'label':'Pasillo libre 7 / lado A','category':'Cuidado personal','subcategories':['Higiene','Desodorantes']},
+                                    {'type_id':shelf['id'],'index':1,'label':'Otra descripción libre','category':'Salud','subcategories':['Bienestar']}]}
+        result = admin.post('/api/admin/stores',json=payload)
+        self.assertEqual(result.status_code,201,result.text)
+        code = payload['code']
+        state = admin.get('/api/admin/infrastructure?store_code='+code).json()
+        self.assertEqual(state['categories'],categories)
+        first,second = sorted(state['instances'],key=lambda i:i['number'])
+        self.assertEqual(first['label'],'Pasillo libre 7 / lado A')
+        self.assertEqual(first['product_classification'],{'category':'Cuidado personal','subcategories':['Desodorantes','Higiene']})
+        self.assertEqual(second['product_classification'],{'category':'Salud','subcategories':['Bienestar']})
+        import infrastructure
+        context = infrastructure.capture_context(first['point_id'])
+        historic = self.db.add_reading(first['point_id'],self.analysis,[],capture_context=context)
+        fields = {k:payload[k] for k in ('name','store_type','region','commune','address','manager','status','description') if k in payload}
+        version = result.json()['version']
+        edit = {'id':first['id'],'version':first['version'],'type_id':shelf['id'],'label':'Nombre sigue libre','category':'Salud','subcategories':['Bienestar']}
+        invalid = {**fields,'version':version,'instances':[{**edit,'subcategories':['Desodorantes']}]}
+        self.assertEqual(admin.patch('/api/admin/stores/'+code,json=invalid).status_code,400)
+        self.assertEqual(admin.get('/api/admin/infrastructure?store_code='+code).json()['instances'][0]['version'],first['version'])
+        changed = admin.patch('/api/admin/stores/'+code,json={**fields,'version':version,'instances':[edit]})
+        self.assertEqual(changed.status_code,200,changed.text)
+        stored = admin.get('/api/admin/infrastructure?store_code='+code).json()['instances']
+        row = next(i for i in stored if i['id']==first['id'])
+        self.assertEqual(row['product_classification'],{'category':'Salud','subcategories':['Bienestar']})
+        self.assertEqual(self.db.get_reading(historic['id'])['infrastructure']['product_classification'],context['product_classification'])
+        # An older client that only renames the instance must preserve its classification.
+        renamed = admin.patch('/api/admin/stores/'+code,json={**fields,'version':changed.json()['version'],'instances':[{'id':row['id'],'version':row['version'],'type_id':shelf['id'],'label':'Nombre sin automatismos'}]})
+        self.assertEqual(renamed.status_code,200,renamed.text)
+        row = next(i for i in admin.get('/api/admin/infrastructure?store_code='+code).json()['instances'] if i['id']==first['id'])
+        self.assertEqual(row['label'],'Nombre sin automatismos')
+        self.assertEqual(row['product_classification'],{'category':'Salud','subcategories':['Bienestar']})
+        cleared = admin.patch('/api/admin/stores/'+code,json={**fields,'version':renamed.json()['version'],'instances':[{'id':row['id'],'version':row['version'],'type_id':shelf['id'],'label':row['label'],'category':'','subcategories':[]}]})
+        self.assertEqual(cleared.status_code,200,cleared.text)
+        self.assertEqual(infrastructure.capture_context(row['point_id'])['product_classification'],{})
+
+    def test_instance_classification_schema_upgrade_preserves_legacy_names(self):
+        import sqlite3,tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'legacy.db'
+            with sqlite3.connect(path) as conn:
+                conn.execute("CREATE TABLE management_instances(id TEXT PRIMARY KEY,store_code TEXT,type_id TEXT,number INTEGER,point_id TEXT,label TEXT,note TEXT,active INTEGER,version INTEGER,created_at TEXT)")
+                conn.execute("INSERT INTO management_instances VALUES('legacy','LOCAL','G1',1,'old-point','Nombre libre','',1,7,'2026-01-01')")
+            conn.close()
+            with patch.object(self.db,'DB_PATH',path):
+                self.db.init_db();self.db.init_db()
+                with self.db.get_conn() as conn:
+                    row=dict(conn.execute("SELECT * FROM management_instances WHERE id='legacy'").fetchone())
+                self.assertEqual((row['label'],row['version'],row['classification_json']),('Nombre libre',7,'{}'))

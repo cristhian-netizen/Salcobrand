@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS management_assignments (
 CREATE TABLE IF NOT EXISTS management_instances (
   id TEXT PRIMARY KEY, store_code TEXT NOT NULL, type_id TEXT NOT NULL, number INTEGER NOT NULL,
   point_id TEXT NOT NULL UNIQUE, label TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+  classification_json TEXT NOT NULL DEFAULT '{}',
   active INTEGER NOT NULL DEFAULT 1, version INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL,
   UNIQUE(store_code, type_id, number)
 );

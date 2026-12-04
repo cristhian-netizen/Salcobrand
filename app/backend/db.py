@@ -182,6 +182,7 @@ def init_db(role: str = None):
     with get_conn() as conn:
         conn.executescript(SCHEMA + MANAGEMENT_SCHEMA)
         for statement in (
+            "ALTER TABLE management_instances ADD COLUMN classification_json TEXT NOT NULL DEFAULT '{}'",
             "ALTER TABLE management_shelf_types ADD COLUMN kind TEXT NOT NULL DEFAULT 'Estante'",
             "ALTER TABLE management_shelf_types ADD COLUMN supplier TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE management_shelf_types ADD COLUMN height_cm DOUBLE PRECISION",

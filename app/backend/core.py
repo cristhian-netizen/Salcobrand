@@ -240,7 +240,7 @@ def analyze_and_store(point_id: str, loaded: List[Tuple[bytes, str]], linear_met
         print(f"[niveles] no se pudo alinear con el planograma: {exc!r}", flush=True)
     # ¿Es esta la góndola? Los productos reconocidos dicen si la foto calza mejor con otra góndola del mismo local.
     try:
-        verdict = gondola_check.check_reading(point_id, analysis.get("products"), planogram)
+        verdict = None if (capture_context or {}).get("captureMode") == "consecutive" else gondola_check.check_reading(point_id, analysis.get("products"), planogram)
         if verdict:
             analysis = {**analysis, "engine": {**(analysis.get("engine") or {}), "gondola_check": verdict}}
     except Exception as exc:  # igual que la alineación: nunca se pierde un análisis cobrado por esto

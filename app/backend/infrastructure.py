@@ -225,6 +225,8 @@ def save_store(values, actor, code=None):
                 raise ManagementError('Las cantidades cambiaron. Revisa las góndolas nuevas.', 409)
             instance = candidates[item['index']]
             _edit_instance(conn, instance, {**item, 'version':instance['version']}, actor)
+        from shelf_spans import validate_layout
+        validate_layout(conn, saved['code'])
         return saved
 
 
@@ -405,6 +407,15 @@ def _edit_instance(conn, before, values, actor):
         from product_classification import selection, validate
         classification = selection(values.get('category') or '', subcategories=values.get('subcategories') or [])
         validate(classification, conn)
+    location = _text(values['location'], 'Ubicación / conjunto', 120) if values.get('location') is not None else before.get('location', '')
+    location_position = values.get('location_position') if values.get('location') is not None else before.get('location_position')
+    if not location:
+        location_position = None
+    elif type(location_position) is not int or not 1 <= location_position <= 10000:
+        raise ManagementError('Indica la posición de la góndola dentro de su ubicación (1–10000).')
+    if values.get('location') is not None or values.get('type_id', before['type_id']) != before['type_id'] or values.get('category') is not None:
+        from shelf_spans import check_pending
+        check_pending(conn, [before['point_id']])
     type_id = values.get('type_id', before['type_id'])
     number = before['number']
     if type_id != before['type_id']:
@@ -422,8 +433,8 @@ def _edit_instance(conn, before, values, actor):
                 raise ManagementError('Revisa las cantidades de góndolas antes de cambiar el tipo.', 409)
             _write_assignment(conn, before['store_code'], tid, quantity, assignment)
         number = (conn.execute('SELECT MAX(number) AS n FROM management_instances WHERE store_code=? AND type_id=?', (before['store_code'], type_id)).fetchone()['n'] or 0) + 1
-    conn.execute('UPDATE management_instances SET label=?, note=?, type_id=?, number=?, classification_json=?, version=version+1 WHERE id=?',
-                 (label, note, type_id, number, json.dumps(classification,ensure_ascii=False), before['id']))
+    conn.execute('UPDATE management_instances SET label=?, note=?, type_id=?, number=?, classification_json=?, location=?, location_position=?, version=version+1 WHERE id=?',
+                 (label, note, type_id, number, json.dumps(classification,ensure_ascii=False), location, location_position, before['id']))
     shelf = _row(conn, 'management_shelf_types', 'id', type_id)
     # Point identity and reading snapshots stay intact; only the current display changes.
     conn.execute('UPDATE points SET name=?, gondola_id=? WHERE id=?',
@@ -452,7 +463,7 @@ def infrastructure_state(store_code=None):
     with db.get_conn() as conn:
         assignments = [dict(r) for r in conn.execute("SELECT * FROM management_assignments ORDER BY store_code, type_id").fetchall()]
         instances = [dict(r) for r in conn.execute("SELECT i.*, t.name AS type_name, p.name AS point_name, p.planogram_id, (SELECT COUNT(*) FROM readings r WHERE r.point_id = i.point_id) AS readings_count FROM management_instances i JOIN points p ON p.id = i.point_id LEFT JOIN management_shelf_types t ON t.id=i.type_id ORDER BY i.store_code, i.type_id, i.number").fetchall()]
-        unlinked = [dict(r) for r in conn.execute("SELECT p.id, p.name, p.store_id, p.planogram_id, (SELECT COUNT(*) FROM readings r WHERE r.point_id = p.id) AS readings_count FROM points p LEFT JOIN management_instances i ON p.id = i.point_id WHERE i.id IS NULL AND p.store_id IS NOT NULL AND p.id NOT LIKE 'SB-MANUAL-%' ORDER BY p.store_id, p.id").fetchall()]
+        unlinked = [dict(r) for r in conn.execute("SELECT p.id, p.name, p.store_id, p.planogram_id, (SELECT COUNT(*) FROM readings r WHERE r.point_id = p.id) AS readings_count FROM points p LEFT JOIN management_instances i ON p.id = i.point_id WHERE i.id IS NULL AND p.store_id IS NOT NULL AND p.id NOT LIKE 'SB-MANUAL-%' AND p.id NOT LIKE 'SB-SPAN-%' ORDER BY p.store_id, p.id").fetchall()]
     if store_code:
         assignments = [r for r in assignments if r["store_code"] == store_code]
         instances = [r for r in instances if r["store_code"] == store_code]
@@ -481,7 +492,7 @@ def annotate_points(points):
         point = dict(point)
         store, instance = stores.get(point.get("store_id")), instances.get(point["id"])
         available = not store or (not store["deleted"] and store["status"] == "Activo")
-        if point['id'].startswith('SB-MANUAL-'):
+        if point['id'].startswith(('SB-MANUAL-', 'SB-SPAN-')):
             available = False
         plan = plans.get(point.get("planogram_id"))
         if plan and point.get("planogram_id") not in shared_plans:
@@ -489,7 +500,7 @@ def annotate_points(points):
         context = None
         if instance:
             available = available and bool(instance["active"]) and instance["type_status"] == "Activo"
-            context = {key: instance[key] for key in ("id", "type_id", "type_name", "number", "label", "note", "width_cm", "height_cm", "kind")}
+            context = {key: instance[key] for key in ("id", "type_id", "type_name", "number", "label", "note", "width_cm", "height_cm", "kind", "location", "location_position")}
             context["depths"] = json.loads(instance["depths_json"])
             context["product_classification"] = json.loads(instance.get("classification_json") or "{}")
         point.update({"can_capture": bool(available), "infrastructure": context})

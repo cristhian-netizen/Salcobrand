@@ -182,6 +182,8 @@ def init_db(role: str = None):
     with get_conn() as conn:
         conn.executescript(SCHEMA + MANAGEMENT_SCHEMA)
         for statement in (
+            "ALTER TABLE management_instances ADD COLUMN location TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE management_instances ADD COLUMN location_position INTEGER",
             "ALTER TABLE management_instances ADD COLUMN classification_json TEXT NOT NULL DEFAULT '{}'",
             "ALTER TABLE management_shelf_types ADD COLUMN kind TEXT NOT NULL DEFAULT 'Estante'",
             "ALTER TABLE management_shelf_types ADD COLUMN supplier TEXT NOT NULL DEFAULT ''",
@@ -1291,6 +1293,7 @@ def get_planogram(planogram_id: str):
     return {
         "category": classification.get('category', ''),
         "subcategories": classification.get('subcategories', []),
+        "shelf_count": classification.get('shelf_count', 1),
         "id": pg["id"],
         "name": pg["name"],
         "module_cm": pg["module_cm"],

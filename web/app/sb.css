@@ -534,7 +534,7 @@
 @media (max-width: 600px) { #nv .replenisher-onboarding { padding: 16px; } #nv .onboarding-intro > div { flex-basis: 100%; } #nv .onboarding-badges { gap: 6px; } }
 
 #nv .store-instance-editor {display:grid;gap:16px;min-width:0;padding:16px;border:1px solid var(--nv-border,#dce3eb);border-radius:12px}
-#nv .store-instance-row {display:grid;grid-template-columns:minmax(0,1.5fr) minmax(100px,.65fr) minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start;min-width:0;padding:12px;border:1px solid var(--nv-border,#dce3eb);border-radius:10px}
+#nv .store-instance-row {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start;min-width:0;padding:12px;border:1px solid var(--nv-border,#dce3eb);border-radius:10px}
 #nv .store-instance-row small {grid-column:1/-1;color:var(--nv-muted,#667085)}
 @media(max-width:600px){#nv .store-instance-row{grid-template-columns:minmax(0,1fr)}}
 
@@ -549,3 +549,7 @@
 #nv .instance-subcategory-options input {width:16px;min-width:16px;height:16px;margin:0}
 #nv .instance-subcategory-empty {padding:10px 12px;min-height:38px;border:1px solid var(--nv-border,#dce3eb);border-radius:8px;color:var(--nv-text-muted);background:var(--nv-bg,#f8fafc)}
 @media (min-width:601px) and (max-width:1000px){#nv .store-instance-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+#nv .scan-span-summary {padding:14px;border:1px solid var(--nv-border);border-radius:10px;background:var(--nv-bg);min-width:0;overflow-wrap:anywhere}
+#nv .scan-span-summary ol {margin:10px 0;padding-left:22px}
+#nv .reading-span-members {display:flex;flex-wrap:wrap;gap:8px 20px;padding-left:20px}

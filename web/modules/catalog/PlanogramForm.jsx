@@ -31,6 +31,7 @@ function PlanogramForm({ plan, catalog, onSaved, onClose }) {
     category: '',
     subcategories: [],
     name: '',
+    shelf_count:1,
     store_code: '',
     status: 'Activo',
     description: '',
@@ -85,6 +86,7 @@ function PlanogramForm({ plan, catalog, onSaved, onClose }) {
         'category',
         'subcategories',
         'name',
+        'shelf_count',
         'status',
         'description',
         'photo',
@@ -94,6 +96,7 @@ function PlanogramForm({ plan, catalog, onSaved, onClose }) {
         'position_mode',
       ].map((k) => [k, form[k]]),
     );
+    result.shelf_count=Number(form.shelf_count);
     result.positionRows = form.positionRows.map((r) => ({
       ...cleanRow(r),
       level: Number(r.level),
@@ -121,6 +124,8 @@ function PlanogramForm({ plan, catalog, onSaved, onClose }) {
         value={form.status}
         onChange={(status) => setForm({ ...form, status })}
       />
+      <label>Góndolas que cubre el planograma<input type="number" min="1" max="30" step="1" required {...field('shelf_count')}/></label>
+      <p className="sb-hint">Las posiciones del planograma deben describir el tramo completo. Una referencia de una góndola no se repetirá automáticamente para comparar varias.</p>
       <label>Subcategoría del planograma<select required value={form.subcategories.length===1?JSON.stringify([form.category,form.subcategories[0]]):''} onChange={e=>{const choice=subcategoryChoices.find(c=>c.key===e.target.value);setForm({...form,category:choice?.category||'',subcategories:choice?[choice.subcategory]:[]});}}><option value="">Seleccionar subcategoría</option>{subcategoryChoices.map(c=><option key={c.key} value={c.key}>{c.subcategory} · {c.category}</option>)}</select></label>
       <label>Categoría<input readOnly value={form.subcategories.length===1?form.category:''} placeholder="Se completa al elegir subcategoría"/></label>
       {plan.subcategories?.length>1&&<p className="full sb-hint">Este registro anterior tiene varias subcategorías. Selecciona una para utilizar la asignación compartida.</p>}

@@ -71,7 +71,7 @@ export default function ReadingView({reading, user, onDeleted, onConfirmGo, onMo
   const planMessage = hasPlan
     ? missingPositions ? 'El planograma está asociado a esta medición, pero no tiene posiciones de productos ni caras esperadas configuradas. Para calcular cumplimiento y reposición, el Administrador debe completar los productos, niveles, posiciones y caras en el módulo Planogramas.'
       : 'Esta medición tiene un planograma asociado, pero no hay una comparación disponible con su referencia de captura.'
-    : 'Esta medición no tiene un planograma asociado. Las referencias para nuevas capturas se asignan desde el módulo Planogramas.';
+    : reading.infrastructure?.captureMode==='consecutive' ? 'Este tramo se analizó sin un planograma compatible seleccionado. Para comparar nuevas capturas, el Administrador debe asignar una referencia que cubra esta cantidad de góndolas y el usuario debe elegirla al escanear.' : 'Esta medición no tiene un planograma asociado. Las referencias para nuevas capturas se asignan desde el módulo Planogramas.';
   const products = reading.products || [];
   const images = reading.engine?.images || [];
   // Lecturas del motor local: cajas por estado de planograma. Las demás (Kilby): mapa de precisión con las cajas de cada
@@ -114,6 +114,7 @@ export default function ReadingView({reading, user, onDeleted, onConfirmGo, onMo
     {reading.level_validation && <div className="sb-warning shelf-level-warning" role="alert"><strong>Verifica los niveles de la góndola</strong><p>{reading.level_validation.status==='mismatch'
       ? `${reading.level_validation.shelf_name}: se configuraron ${reading.level_validation.expected} niveles, pero el motor detectó ${reading.level_validation.detected}. Revisa que la foto y la góndola seleccionada correspondan.`
       : `${reading.level_validation.shelf_name}: no se pudo verificar el número de niveles. Se esperaban ${reading.level_validation.expected}.`}</p><p className="sb-hint">La detección es anterior al ajuste al planograma. No se ha cambiado el tipo ni las medidas de la góndola.</p></div>}
+    {reading.infrastructure?.captureMode==='consecutive' && <Card title="Tramo escaneado" subtitle={`${reading.infrastructure.location} · ${reading.infrastructure.shelf_count} góndolas · Ancho total ${reading.infrastructure.width_cm/100} m`}><ol className="reading-span-members">{reading.infrastructure.members.map(member=><li key={member.point_id}>Posición {member.location_position}: {member.label || member.type_name} · {member.type_name} · {member.width_cm} cm</li>)}</ol><p className="sb-hint">Ubicación, góndolas y medidas registradas al realizar esta medición.</p></Card>}
     <ScoreBreakdown reading={reading}/>
     {s.findings?.length > 0 && <Card title="Hallazgos"><ul className="sb-findings">{s.findings.map((f, i) => <li key={i}>{f}</li>)}</ul></Card>}
     <Card className="measurement-photos" title={`Fotos (${reading.image_urls?.length || 0})`} subtitle={photoLegend}>

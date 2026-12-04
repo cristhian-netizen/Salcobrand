@@ -17,6 +17,8 @@ class StoreAssignment(Payload):
 
 
 class InstanceClassification(Payload):
+    location: str | None = Field(default=None, max_length=120)
+    location_position: StrictInt | None = Field(default=None, ge=1, le=10000)
     category: str | None = None
     subcategories: List[str] | None = None
 

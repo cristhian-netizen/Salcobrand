@@ -44,7 +44,7 @@ def rows(conn):
     result=[]
     for row in conn.execute('SELECT s.*,p.name,m.data_json FROM management_plan_scopes s JOIN planograms p ON p.id=s.plan_id JOIN management_planograms m ON m.id=s.plan_id').fetchall():
         item=dict(row);meta=json.loads(item.pop('data_json'))
-        item['status']=meta.get('status','Activo');result.append(item)
+        item['status']=meta.get('status','Activo');item['shelf_count']=meta.get('shelf_count',1);result.append(item)
     return result
 
 
@@ -104,7 +104,7 @@ def preview(conn,plan_id,stores,type_id=None,replace_conflicts=False):
             if type_id and not conn.execute('SELECT 1 FROM management_assignments WHERE store_code=? AND type_id=? AND quantity>0',(code,type_id)).fetchone():
                 raise ManagementError('El tipo de góndola seleccionado no está asignado al PDV '+code+'.',409)
     targets={(code,t) for code in selected for t in ({r['type_id'] for r in current_bindings if r['store_code']==code} or {''})} if type_id is None else {(code,type_id) for code in selected}
-    conflicts=[r for r in bindings if (r['store_code'],r['type_id']) in targets and r['plan_id']!=plan_id and r['category']==category and r['subcategory']==sub and r['status']=='Activo']
+    conflicts=[r for r in bindings if (r['store_code'],r['type_id']) in targets and r['plan_id']!=plan_id and r['category']==category and r['subcategory']==sub and r['status']=='Activo' and r['shelf_count']==meta.get('shelf_count',1)]
     return {'selected':len(selected),'added':sorted(selected-current),'removed':sorted(current-selected),
             'conflicts':conflicts,'category':category,'subcategory':sub,'type_id':type_id}
 
@@ -131,8 +131,11 @@ def change(plan_id,payload,actor,commit=False):
             targets={(store,result['type_id']) for store in payload['stores']}
         for store,type_id in targets:
             # Replace inactive references as well; they must not resurface on reactivation.
-            conn.execute('DELETE FROM management_plan_scopes WHERE plan_id<>? AND store_code=? AND category=? AND subcategory=? AND type_id=?',
-                         (plan_id,store,result['category'],result['subcategory'],type_id))
+            selected_count=json.loads(_row(conn,'management_planograms','id',plan_id)['data_json']).get('shelf_count',1)
+            for existing in rows(conn):
+                if existing['plan_id']!=plan_id and existing['store_code']==store and existing['category']==result['category'] and existing['subcategory']==result['subcategory'] and existing['type_id']==type_id and existing['shelf_count']==selected_count:
+                    conn.execute('DELETE FROM management_plan_scopes WHERE plan_id=? AND store_code=? AND category=? AND subcategory=? AND type_id=?',
+                                 tuple(existing[k] for k in ('plan_id','store_code','category','subcategory','type_id')))
             insert(conn,plan_id,store,result['category'],result['subcategory'],type_id,actor)
         conn.execute('INSERT INTO management_plan_scope_state(plan_id,initialized_at) VALUES (?,?) ON CONFLICT DO NOTHING',(plan_id,db.now_iso()))
         catalog.changed(conn)
@@ -140,20 +143,22 @@ def change(plan_id,payload,actor,commit=False):
         return {**result,'version':catalog.lock_catalog(conn),'saved':True}
 
 
-def reclassify(conn,plan_id,category,subs):
+def reclassify(conn,plan_id,category,subs,shelf_count=None):
     old=[dict(r) for r in conn.execute('SELECT * FROM management_plan_scopes WHERE plan_id=?',(plan_id,)).fetchall()]
-    if not old or all(r['category']==category and r['subcategory'] in subs for r in old) and {r['subcategory'] for r in old}==set(subs):return
+    old_count=json.loads(_row(conn,'management_planograms','id',plan_id)['data_json']).get('shelf_count',1)
+    shelf_count=old_count if shelf_count is None else shelf_count
+    if not old or shelf_count==old_count and all(r['category']==category and r['subcategory'] in subs for r in old) and {r['subcategory'] for r in old}==set(subs):return
     targets={(r['store_code'],r['type_id']) for r in old}
     others=[r for r in rows(conn) if r['plan_id']!=plan_id and r['status']=='Activo']
-    if any((r['store_code'],r['type_id']) in targets and r['category']==category and r['subcategory'] in subs for r in others):
+    if any((r['store_code'],r['type_id']) in targets and r['category']==category and r['subcategory'] in subs and r['shelf_count']==shelf_count for r in others):
         raise ManagementError('La nueva subcategoría tiene referencias activas en esos PDV. Desasigna el planograma antes de cambiarla.',409)
     conn.execute('DELETE FROM management_plan_scopes WHERE plan_id=?',(plan_id,))
     for store,type_id in targets:
         for sub in subs:insert(conn,plan_id,store,category,sub,type_id,'classification')
 
 
-def available(conn,store,category='',subcategories=(),type_id=None):
-    bindings=[r for r in rows(conn) if r['store_code']==store and r['status']=='Activo' and (not category or r['category']==category) and (not subcategories or r['subcategory'] in subcategories)]
+def available(conn,store,category='',subcategories=(),type_id=None,shelf_count=1):
+    bindings=[r for r in rows(conn) if r['store_code']==store and r['status']=='Activo' and r['shelf_count']==shelf_count and (not category or r['category']==category) and (not subcategories or r['subcategory'] in subcategories)]
     if type_id is None:return bindings
     result=[]
     for sub in {r['subcategory'] for r in bindings}:
@@ -162,9 +167,9 @@ def available(conn,store,category='',subcategories=(),type_id=None):
     return result
 
 
-def resolve(conn,store,values,type_id='',preferred=None):
-    candidates=available(conn,store,values.get('category',''),values.get('subcategories') or ([values['subcategory']] if values.get('subcategory') else []),type_id)
-    ids={r['plan_id'] for r in candidates}
+def resolve(conn,store,values,type_id='',preferred=None,shelf_count=1):
+    candidates=available(conn,store,values.get('category',''),values.get('subcategories') or ([values['subcategory']] if values.get('subcategory') else []),type_id,shelf_count)
+    ids={r['plan_id'] for r in candidates if r['shelf_count']==shelf_count}
     if preferred:
         if preferred not in ids:raise ManagementError('El planograma seleccionado ya no está asignado a este PDV, subcategoría o tipo de góndola.',409)
         return preferred

@@ -155,6 +155,8 @@ def move_reading(reading_id, target_point_id, actor):
     reading = db.get_reading(reading_id)
     if not reading:
         raise ManagementError("Lectura no encontrada", 404)
+    if (reading.get('infrastructure') or {}).get('captureMode') == 'consecutive':
+        raise ManagementError('La medición abarca un tramo de varias góndolas y no puede trasladarse a una góndola individual.', 409)
     source = reading["point_id"]
     if target_point_id == source:
         raise ManagementError("La medición ya está en esa góndola.", 409)

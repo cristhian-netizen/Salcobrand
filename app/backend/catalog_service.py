@@ -165,8 +165,8 @@ def plan_public(plan):
     with db.get_conn() as conn:
         row = conn.execute("SELECT * FROM management_planograms WHERE id = ?", (plan["id"],)).fetchone()
     if row:
-        return {**plan, "category": "", "subcategories": [], "position_mode": "faces", **json.loads(row["data_json"]), "version": row["version"], "managed": True, **shared}
-    return {**plan, "category": "", "subcategories": [], "version": 0, "managed": False, **shared, "position_mode": "products", "store_code": "", "status": "Activo", "description": "", "photo": "", "document": "", "document_name": "", "document_page": 1,
+        return {**plan, "category": "", "subcategories": [], "position_mode": "faces", "shelf_count":1, **json.loads(row["data_json"]), "version": row["version"], "managed": True, **shared}
+    return {**plan, "category": "", "subcategories": [], "shelf_count":1, "version": 0, "managed": False, **shared, "position_mode": "products", "store_code": "", "status": "Activo", "description": "", "photo": "", "document": "", "document_name": "", "document_page": 1,
             "positionRows": [{"level": i["band"] or 1, "position": i["position_in_section"] or index + 1,
                               "faces": i["expected_facings"] or 1, "productId": "", "legacy_item_id": i["id"],
                               "sku": i["internal_code"] or "", "barcode": i["barcode"] or "", "legacy_title": i["title"]}
@@ -404,12 +404,15 @@ def save_plan(values, actor, plan_id=None):
         validate(classification, conn)
         if (values.get('category') is not None or values.get('subcategories') is not None) and (not category or len(subcategories)!=1):
             raise ManagementError('Cada planograma debe pertenecer a una única subcategoría.')
-        if before: plan_assignments.reclassify(conn,plan_id,category,subcategories)
+        shelf_count = values.get('shelf_count') if values.get('shelf_count') is not None else previous_meta.get('shelf_count',1)
+        if type(shelf_count) is not int or not 1 <= shelf_count <= 30:
+            raise ManagementError('El planograma debe cubrir entre 1 y 30 góndolas.')
+        if before: plan_assignments.reclassify(conn,plan_id,category,subcategories,shelf_count)
         status = _status(values.get("status", "Activo"))
         if metadata and previous_meta.get('status')!='Activo' and status=='Activo':
             bindings=plan_assignments.rows(conn)
             slots={(r['store_code'],r['category'],r['subcategory'],r['type_id']) for r in bindings if r['plan_id']==plan_id}
-            if any((r['store_code'],r['category'],r['subcategory'],r['type_id']) in slots and r['plan_id']!=plan_id and r['status']=='Activo' for r in bindings):
+            if any((r['store_code'],r['category'],r['subcategory'],r['type_id']) in slots and r['plan_id']!=plan_id and r['status']=='Activo' and r['shelf_count']==shelf_count for r in bindings):
                 raise ManagementError('Hay otra referencia activa en los PDV asignados. Quita esas asignaciones antes de activar este planograma.',409)
         description = _text(values.get("description", ""), "Descripción", 2000)
         photo = image_reference(values.get("photo", ""))
@@ -431,7 +434,7 @@ def save_plan(values, actor, plan_id=None):
             raise ManagementError("La numeración de posiciones no es válida.")
         rows, items = position_items(values.get("positionRows", []), {p["id"]: p for p in products(conn)}, old_items, position_mode)
         plan_id = plan_id or "catalog-" + uuid.uuid4().hex
-        meta = {"category": category, "subcategories": classification.get("subcategories", []), "store_code": store["code"] if store else "", "status": status, "description": description, "photo": photo,
+        meta = {"shelf_count":shelf_count, "category": category, "subcategories": classification.get("subcategories", []), "store_code": store["code"] if store else "", "status": status, "description": description, "photo": photo,
                 "document": document, "document_name": document_name, "document_page": page, "document_pages": reference["pages"], "positionRows": rows,
                 "legacy_point_ids": legacy_points, "position_mode": position_mode}
         if old_plan:

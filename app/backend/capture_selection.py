@@ -93,7 +93,7 @@ def manual_point(code, user, values, allow_assigned=False):
     return point_id
 
 
-def reference_plans(user, store, category='', subcategories=(), plan_id=None, type_id=None):
+def reference_plans(user, store, category='', subcategories=(), plan_id=None, type_id=None, shelf_count=1):
     import plan_assignments
     scope=profiles.store_scope(user)
     if scope is not None and store not in scope:raise ManagementError('El PDV está fuera de tu ámbito.',403)
@@ -103,16 +103,16 @@ def reference_plans(user, store, category='', subcategories=(), plan_id=None, ty
         if not plan_id:
             if not category or not subcategories:return []
             validate_selection(selection(category,subcategories=list(subcategories)),conn)
-        allowed={r['plan_id'] for r in plan_assignments.available(conn,store,category,subcategories,type_id)}
+        allowed={r['plan_id'] for r in plan_assignments.available(conn,store,category,subcategories,type_id,shelf_count)}
         result=[]
         for row in conn.execute('SELECT p.id,p.name,m.data_json FROM planograms p JOIN management_planograms m ON m.id=p.id').fetchall():
             meta=json.loads(row['data_json'])
-            if meta.get('status','Activo')!='Activo':continue
+            if meta.get('status','Activo')!='Activo' or meta.get('shelf_count',1)!=shelf_count:continue
             if row['id'] not in allowed:
                 continue
             if plan_id and row['id']!=plan_id:continue
             position_count=conn.execute('SELECT COUNT(*) AS n FROM planogram_items WHERE planogram_id=?',(row['id'],)).fetchone()['n']
-            if plan_id:return {key:meta.get(key,'') for key in ('photo','document','document_name')} | {'id':row['id'],'name':row['name'],'document_pages':meta.get('document_pages',0),'category':meta.get('category',''),'subcategories':meta.get('subcategories',[]),'position_count':position_count}
-            result.append({'id':row['id'],'name':row['name'],'subcategories':meta.get('subcategories',[]),'has_reference':bool(meta.get('photo') or meta.get('document')),'position_count':position_count})
+            if plan_id:return {key:meta.get(key,'') for key in ('photo','document','document_name')} | {'id':row['id'],'name':row['name'],'document_pages':meta.get('document_pages',0),'category':meta.get('category',''),'subcategories':meta.get('subcategories',[]),'position_count':position_count,'shelf_count':meta.get('shelf_count',1)}
+            result.append({'id':row['id'],'name':row['name'],'subcategories':meta.get('subcategories',[]),'has_reference':bool(meta.get('photo') or meta.get('document')),'position_count':position_count,'shelf_count':meta.get('shelf_count',1)})
         if plan_id:raise ManagementError('El planograma no está disponible en este PDV y tipo de góndola.',404)
         return sorted(result,key=lambda r:r['name'].casefold())

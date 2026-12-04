@@ -136,7 +136,7 @@ class CaptureCases:
         self.assertEqual(first.status_code, 202, first.text)
         job = self.db.get_job(first.json()['job_id'])
         self.assertEqual(job['payload']['infrastructure'], {'category': product['category'], 'subcategory': product['subcategory'],
-                                                          'captureMode': 'manual', 'manualWidthCm': 120})
+                                                          'captureMode': 'manual', 'manualWidthCm': 120, 'capturedProfile':'replenisher'})
         self.assertEqual(job['payload']['linear_meters'], 1.2)
         self.assertIsNone(job['payload']['planogram_id'])
         self.assertEqual(send().json()['job_id'], job['job_id'])

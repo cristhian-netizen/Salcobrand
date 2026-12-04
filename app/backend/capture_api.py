@@ -55,7 +55,7 @@ def existing_request(key, fingerprint):
     return job
 
 
-def submit(point_id, images, meters, user, request_id, selection=None, manual_store=None, manual_override=False, geometry=None, by_type=False, manual_reference=False, reference_plan_id=None):
+def submit(point_id, images, meters, user, request_id, selection=None, manual_store=None, manual_override=False, geometry=None, by_type=False, manual_reference=False, reference_plan_id=None, shelf_points=None):
     if not re.fullmatch(r"[A-Za-z0-9_-]{16,100}", request_id or ""):
         raise HTTPException(400, "La captura necesita un identificador de solicitud válido.")
     key = hashlib.sha256((user["username"] + ":" + request_id).encode()).hexdigest()
@@ -69,6 +69,7 @@ def submit(point_id, images, meters, user, request_id, selection=None, manual_st
         values['by_type'] = True
     if selection:
         values['selection'] = selection
+    if shelf_points:values['shelf_points']=shelf_points
     if reference_plan_id:values['reference_plan_id']=reference_plan_id
     fingerprint = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
     prior = existing_request(key, fingerprint)
@@ -104,6 +105,15 @@ def submit(point_id, images, meters, user, request_id, selection=None, manual_st
                         point = db.get_point(point_id)
                         if not reference or point.get('store_id') != manual_store:
                             raise HTTPException(409, 'La referencia ya no está disponible en este PDV.')
+                span = None
+                if shelf_points:
+                    if not by_type or manual_store or shelf_points[0] != point_id:
+                        raise HTTPException(400, 'El tramo debe comenzar en la góndola seleccionada y usar tipos precargados.')
+                    import shelf_spans
+                    span_store, span = shelf_spans.context(conn, shelf_points, selection or {}, user)
+                if core.remote_enabled() or span:
+                    from shelf_spans import check_pending
+                    check_pending(conn, shelf_points or [point_id])
                 if core.remote_enabled():
                     pending = conn.execute("SELECT status, payload_json FROM api_jobs WHERE point_id = ? AND status IN ('queued', 'running', 'failed')", (point_id,)).fetchall()
                     for row in pending:
@@ -111,23 +121,31 @@ def submit(point_id, images, meters, user, request_id, selection=None, manual_st
                         recovering = payload.get("remote_submitted") and not payload.get("remote_final_failed")
                         if row["status"] != "failed" or recovering:
                             raise HTTPException(409, "Esta góndola tiene una captura pendiente. Espera su resultado o recupera la solicitud anterior antes de enviar otra.")
-                if by_type:
+                if by_type and not span:
                     context = infrastructure.capture_context(point_id) or {}
                     if not context.get('type_id'):
                         raise HTTPException(409, 'Selecciona un tipo precargado del PDV.')
                     context.update(selection or {})
                     context['captureMode'] = 'type'
                     meters = context['width_cm'] / 100
-                point = db.get_point(point_id)
+                if span:
+                    context = span
+                    meters = context['width_cm'] / 100
+                    point_id = shelf_spans.point(conn, span_store, context)
+                    point = {'store_id':span_store, 'planogram_id':None}
+                else:
+                    point = db.get_point(point_id)
                 import client_identity
                 plan_id=None
-                if client_identity.public_identity(conn)['tenant']['modules']['planograms']:
+                if client_identity.public_identity(conn)['tenant']['modules']['planograms'] and (not span or reference_plan_id):
                     reference_type=(infrastructure.capture_context(point_id) or {}).get('type_id','') if manual_reference else context.get('type_id','')
                     if (selection or {}).get('category'):
-                        plan_id=plan_assignments.resolve(conn,point.get('store_id'),selection,reference_type,reference_plan_id)
+                        plan_id=plan_assignments.resolve(conn,point.get('store_id'),selection,reference_type,reference_plan_id,shelf_count=len(shelf_points) if span else 1)
                     elif reference_plan_id:
                         raise HTTPException(409,'Selecciona la subcategoría de la referencia antes de medir.')
                     legacy_id=point.get('planogram_id')
+                    if legacy_id and (db.get_planogram(legacy_id) or {}).get('shelf_count',1)!=1:
+                        legacy_id=None
                     if not plan_id and legacy_id and not conn.execute('SELECT 1 FROM management_plan_scope_state WHERE plan_id=?',(legacy_id,)).fetchone():
                         catalog_service.validate_assignment(legacy_id,point.get('store_id'),point_id)
                         plan_id=legacy_id
@@ -163,12 +181,12 @@ def router(require_user, require_scan, authorize_point):
     api = APIRouter(prefix="/api", tags=["Captura y mediciones"])
 
     @api.get('/capture/planograms')
-    def planograms(store: str, category: str = '', subcategories: Optional[List[str]] = Query(None), type_id: Optional[str] = None, user=Depends(require_scan)):
-        return JSONResponse(capture_selection.reference_plans(user, store, category, subcategories or [], type_id=type_id), headers={'Cache-Control':'no-store'})
+    def planograms(store: str, shelf_count: int = Query(1,ge=1,le=30), category: str = '', subcategories: Optional[List[str]] = Query(None), type_id: Optional[str] = None, user=Depends(require_scan)):
+        return JSONResponse(capture_selection.reference_plans(user, store, category, subcategories or [], type_id=type_id, shelf_count=shelf_count), headers={'Cache-Control':'no-store'})
 
     @api.get('/capture/planograms/{plan_id}')
-    def planogram_reference(plan_id: str, store: str, type_id: Optional[str] = None, user=Depends(require_scan)):
-        return JSONResponse(capture_selection.reference_plans(user, store, plan_id=plan_id, type_id=type_id), headers={'Cache-Control':'no-store'})
+    def planogram_reference(plan_id: str, store: str, shelf_count: int = Query(1,ge=1,le=30), type_id: Optional[str] = None, user=Depends(require_scan)):
+        return JSONResponse(capture_selection.reference_plans(user, store, plan_id=plan_id, type_id=type_id, shelf_count=shelf_count), headers={'Cache-Control':'no-store'})
 
     @api.get('/capture/options')
     def options(user=Depends(require_scan)):
@@ -212,7 +230,7 @@ def router(require_user, require_scan, authorize_point):
                 "detail": health.get("engine_error"), "max_photos": core.MAX_IMAGES}
 
     @api.post("/points/{point_id}/analysis-jobs", status_code=202)
-    async def create(point_id: str, images: List[UploadFile] = File(...), linear_meters: Optional[float] = Form(None), by_type: bool = Form(False),
+    async def create(point_id: str, images: List[UploadFile] = File(...), shelf_point_ids: Optional[List[str]] = Form(None), linear_meters: Optional[float] = Form(None), by_type: bool = Form(False),
                      category: str = Form(''), subcategory: str = Form(''), subcategories: Optional[List[str]] = Form(None), reference_plan_id: Optional[str] = Form(None),
                      request_id: str = Header(alias="Idempotency-Key"), user=Depends(require_scan)):
         authorize_point(point_id, user)
@@ -224,7 +242,7 @@ def router(require_user, require_scan, authorize_point):
             loaded = await core.read_image_uploads(images, max_bytes_each=25*1024*1024, max_bytes_total=100*1024*1024)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-        return await run_in_threadpool(submit, point_id, loaded, linear_meters, user, request_id, capture_selection.selection(category, subcategory, subcategories), None, False, None, by_type, False, reference_plan_id)
+        return await run_in_threadpool(submit, point_id, loaded, linear_meters, user, request_id, capture_selection.selection(category, subcategory, subcategories), None, False, None, by_type, False, reference_plan_id, shelf_point_ids)
 
     @api.get("/analysis-jobs")
     def active(user=Depends(require_user)):

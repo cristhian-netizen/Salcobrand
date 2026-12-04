@@ -5,8 +5,8 @@ import {useApi, Loading, ErrorBox} from './ui';
 import PdfPreview from '../catalog/PdfPreview';
 import ShelfPhoto from '../management/ShelfPhoto';
 
-export default function CapturePlanograms({store, classification, preferredPlan,typeId='',onReference}) {
-  const params = new URLSearchParams({store,category:classification.category,type_id:typeId});
+export default function CapturePlanograms({store, classification, preferredPlan,typeId='',shelfCount=1,onReference}) {
+  const params = new URLSearchParams({store,category:classification.category,type_id:typeId,shelf_count:String(shelfCount)});
   for (const sub of classification.subcategories || []) params.append('subcategories', sub);
   const query = params.toString();
   const ready = !!store && !!classification.category && !!classification.subcategories?.length;
@@ -14,22 +14,24 @@ export default function CapturePlanograms({store, classification, preferredPlan,
   const [selected,setSelected] = useState('');
   const current = result.data?.query === query ? result.data.plans : [];
   useEffect(() => {
-    setSelected(current.some(plan => plan.id === preferredPlan) ? preferredPlan : current[0]?.id || '');
-  },[result.data,query,preferredPlan]);
+    setSelected(shelfCount>1 ? '' : current.some(plan => plan.id === preferredPlan) ? preferredPlan : current[0]?.id || '');
+  },[result.data,query,preferredPlan,shelfCount]);
   useEffect(()=>{onReference?.({query,id:current.some(p=>p.id===selected)?selected:'',loading:result.loading,error:result.error});},[query,selected,result.data,result.loading,result.error,onReference]);
   if (!ready) return null;
   if (result.loading && !current.length) return <div className="full"><Loading text="Buscando planograma asociado…"/></div>;
   if (result.error) return <div className="full"><ErrorBox error={result.error} onRetry={result.reload}/></div>;
-  if (!current.length) return null;
+  if (!current.length) return shelfCount>1 ? <p className="full sb-hint">No hay un planograma asignado que cubra {shelfCount} góndolas. Se identificarán productos y caras sin calcular cumplimiento de planograma.</p> : null;
   return <section className="full capture-planograms" aria-label="Planograma asociado">
     <div className="sb-actions"><h3>{current.length === 1 ? 'Planograma asociado' : 'Planogramas asociados'}</h3></div>
-    {current.length > 1 && <div className="sb-actions">{current.map(plan => <button type="button" key={plan.id} aria-pressed={plan.id === selected} onClick={() => setSelected(plan.id)}>Ver {plan.name}</button>)}</div>}
-    {current.some(plan => plan.id === selected) && <Reference typeId={typeId} key={store+':'+selected} store={store} id={selected}/>}
+    {(current.length > 1 || shelfCount>1) && <div className="sb-actions">{current.map(plan => <button type="button" key={plan.id} aria-pressed={plan.id === selected} onClick={() => setSelected(plan.id)}>Ver {plan.name}</button>)}</div>}
+    {shelfCount>1 && !selected && <p className="sb-hint">Si deseas comparar, elige y revisa el planograma que representa exactamente este tramo de {shelfCount} góndolas. Puedes analizar sin comparación.</p>}
+    {shelfCount>1 && selected && <button type="button" onClick={()=>setSelected('')}>Analizar sin comparación</button>}
+    {current.some(plan => plan.id === selected) && <Reference shelfCount={shelfCount} typeId={typeId} key={store+':'+selected} store={store} id={selected}/>}
   </section>;
 }
 
-function Reference({store,id,typeId}) {
-  const {data,error,loading,reload} = useApi(() => api('/api/capture/planograms/'+encodeURIComponent(id)+'?'+new URLSearchParams({store,type_id:typeId})),[store,id,typeId]);
+function Reference({store,id,typeId,shelfCount}) {
+  const {data,error,loading,reload} = useApi(() => api('/api/capture/planograms/'+encodeURIComponent(id)+'?'+new URLSearchParams({store,type_id:typeId,shelf_count:String(shelfCount)})),[store,id,typeId,shelfCount]);
   const [page,setPage] = useState(1);
   const [expanded,setExpanded] = useState(true);
   const [url,setUrl] = useState('');

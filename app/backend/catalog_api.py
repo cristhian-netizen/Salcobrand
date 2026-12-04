@@ -52,6 +52,7 @@ class Position(Payload):
 
 
 class PlanFields(Payload):
+    shelf_count: StrictInt | None = Field(default=None,ge=1,le=30)
     category: str | None = None
     subcategories: List[str] | None = Field(default=None, max_length=1000)
     name: str

@@ -111,6 +111,9 @@ export default function ReadingView({reading, user, onDeleted, onConfirmGo, onMo
       <Metric label="Caras detectadas" value={fmt.num(reading.total_facings)} hint={`${reading.shelf_levels_detected ?? '—'} niveles · espacio vacío ${fmt.pct(reading.empty_space_pct)}${droppedHint}`}/>
       <Metric label="Detecciones inciertas" value={fmt.num(reading.needs_review)} hint={c ? `Impacto estimado ${clp(c.impact_clp)}` : 'Recortes dudosos del motor'}/>
     </div>
+    {reading.level_validation && <div className="sb-warning shelf-level-warning" role="alert"><strong>Verifica los niveles de la góndola</strong><p>{reading.level_validation.status==='mismatch'
+      ? `${reading.level_validation.shelf_name}: se configuraron ${reading.level_validation.expected} niveles, pero el motor detectó ${reading.level_validation.detected}. Revisa que la foto y la góndola seleccionada correspondan.`
+      : `${reading.level_validation.shelf_name}: no se pudo verificar el número de niveles. Se esperaban ${reading.level_validation.expected}.`}</p><p className="sb-hint">La detección es anterior al ajuste al planograma. No se ha cambiado el tipo ni las medidas de la góndola.</p></div>}
     <ScoreBreakdown reading={reading}/>
     {s.findings?.length > 0 && <Card title="Hallazgos"><ul className="sb-findings">{s.findings.map((f, i) => <li key={i}>{f}</li>)}</ul></Card>}
     <Card className="measurement-photos" title={`Fotos (${reading.image_urls?.length || 0})`} subtitle={photoLegend}>

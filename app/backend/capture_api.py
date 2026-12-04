@@ -30,7 +30,7 @@ def authorized_job(job_id, user, authorize_point):
     return job
 
 
-def public_job(job):
+def public_job(job, user=None):
     result = {key: job.get(key) for key in ("job_id", "point_id", "status", "created_at", "started_at", "finished_at", "engine_ms")}
     result["can_recover"] = bool(job["status"] == "failed" and job["payload"].get("remote_submitted") and not job["payload"].get("remote_final_failed"))
     if job["status"] == "done":
@@ -38,6 +38,9 @@ def public_job(job):
     if job["status"] == "failed":
         error = job.get("error") or "No se pudo analizar la captura."
         result["detail"] = error.split(": ", 2)[-1] if error.startswith("engine_error:") else error
+    if user:
+        import shelf_validation
+        result = shelf_validation.present(result, user)
     return result
 
 
@@ -70,7 +73,7 @@ def submit(point_id, images, meters, user, request_id, selection=None, manual_st
     fingerprint = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
     prior = existing_request(key, fingerprint)
     if prior:
-        return public_job(prior)
+        return public_job(prior, user)
     import plan_assignments
     plan_assignments.prepare()
     context = {} if manual_store else (infrastructure.capture_context(point_id) or {})
@@ -152,7 +155,7 @@ def submit(point_id, images, meters, user, request_id, selection=None, manual_st
             logger.exception("No se pudo enviar a la cola el job persistido %s", job_id)
     else:
         core.delete_uploads(paths)
-    return public_job(db.get_job(job_id))
+    return public_job(db.get_job(job_id), user)
 
 
 def router(require_user, require_scan, authorize_point):
@@ -229,14 +232,14 @@ def router(require_user, require_scan, authorize_point):
         result = []
         for row in rows:
             try:
-                result.append(public_job(authorized_job(row["job_id"], user, authorize_point)))
+                result.append(public_job(authorized_job(row["job_id"], user, authorize_point), user))
             except HTTPException:
                 continue
         return result
 
     @api.get("/analysis-jobs/{job_id}")
     def get(job_id: str, user=Depends(require_user)):
-        return public_job(authorized_job(job_id, user, authorize_point))
+        return public_job(authorized_job(job_id, user, authorize_point), user)
 
     @api.get("/analysis-requests/{request_id}")
     def request_status(request_id: str, user=Depends(require_user)):
@@ -245,7 +248,7 @@ def router(require_user, require_scan, authorize_point):
             row = conn.execute("SELECT job_id FROM management_capture_requests WHERE request_key = ?", (key,)).fetchone()
         if not row:
             raise HTTPException(404, "La carga todavía no tiene una solicitud confirmada.")
-        return public_job(authorized_job(row["job_id"], user, authorize_point))
+        return public_job(authorized_job(row["job_id"], user, authorize_point), user)
 
     @api.post("/analysis-jobs/{job_id}/resume", status_code=202)
     def resume(job_id: str, user=Depends(require_scan)):
@@ -256,6 +259,6 @@ def router(require_user, require_scan, authorize_point):
             changed = conn.execute("UPDATE api_jobs SET status = 'queued', error = NULL, started_at = NULL, finished_at = NULL WHERE job_id = ? AND status = 'failed'", (job_id,)).rowcount
         if changed:
             api_jobs._dispatch(job_id)
-        return public_job(db.get_job(job_id))
+        return public_job(db.get_job(job_id), user)
 
     return api

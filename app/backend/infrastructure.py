@@ -188,14 +188,43 @@ def save_store(values, actor, code=None):
             ids = [item['type_id'] for item in assignments]
             if len(ids) != len(set(ids)):
                 raise ManagementError('Hay tipos de góndola repetidos en la asignación.')
+        edits = values.get('instances') or []
+        if len({item['id'] for item in edits}) != len(edits):
+            raise ManagementError('Hay góndolas repetidas.')
+        # Validate client versions before any move changes assignment counts.
+        for item in assignments or []:
+            _assignment(conn, code or values.get('code'), item['type_id'], item['version'])
         saved = write_store(conn, values, actor, code)
+        for item in edits:
+            before = _row(conn, 'management_instances', 'id', item['id'], lock=True)
+            if before['store_code'] != saved['code'] or not before['active']:
+                raise ManagementError('La góndola no pertenece al PDV o está inactiva.', 409)
+            _edit_instance(conn, before, item, actor)
+        previous_active = {r['id'] for r in conn.execute('SELECT id FROM management_instances WHERE store_code=? AND active=1', (saved['code'],)).fetchall()}
         for item in assignments or []:
             shelf = _row(conn, 'management_shelf_types', 'id', item['type_id'])
             if shelf['deleted']:
                 raise ManagementError('El catálogo de góndolas cambió. Actualiza la ficha del PDV.', 409)
-            previous = _assignment(conn, saved['code'], item['type_id'], item['version'])
+            previous = conn.execute('SELECT * FROM management_assignments WHERE store_code=? AND type_id=?',
+                                    (saved['code'], item['type_id'])).fetchone()
             if item['quantity'] != (previous['quantity'] if previous else 0):
-                _set_quantity(conn, saved['code'], item['type_id'], item['quantity'], item['version'], actor)
+                _set_quantity(conn, saved['code'], item['type_id'], item['quantity'], previous['version'] if previous else 0, actor)
+        for item in edits:
+            current = _row(conn, 'management_instances', 'id', item['id'])
+            if not current['active']:
+                raise ManagementError('La cantidad elegida desactiva una góndola que estás editando. Revisa las cantidades antes de guardar.', 409)
+        new_names = values.get('new_instances') or []
+        seen = set()
+        for item in new_names:
+            key = (item['type_id'], item['index'])
+            if key in seen:
+                raise ManagementError('Hay nombres de góndolas nuevas repetidos.')
+            seen.add(key)
+            candidates = [dict(r) for r in conn.execute('SELECT * FROM management_instances WHERE store_code=? AND type_id=? AND active=1 ORDER BY number', (saved['code'], item['type_id'])).fetchall() if r['id'] not in previous_active]
+            if item['index'] >= len(candidates):
+                raise ManagementError('Las cantidades cambiaron. Revisa las góndolas nuevas.', 409)
+            instance = candidates[item['index']]
+            _edit_instance(conn, instance, {'version':instance['version'], 'label':item['label']}, actor)
         return saved
 
 
@@ -365,6 +394,41 @@ def link_existing(store_code, type_id, point_id, version, actor):
         _write_assignment(conn, store_code, type_id, quantity, before)
         _audit(conn, actor, "instance.link-existing", store_code, None, {"point_id": point_id, "type_id": type_id})
     return infrastructure_state(store_code)
+
+
+def _edit_instance(conn, before, values, actor):
+    _check_version(before, values['version'])
+    label = _text(values.get('label', before['label']), 'Nombre de góndola en este PDV', 120)
+    note = _text(values.get('note', before['note']), 'Nota', 1000)
+    type_id = values.get('type_id', before['type_id'])
+    number = before['number']
+    if type_id != before['type_id']:
+        target = _row(conn, 'management_shelf_types', 'id', type_id, lock=True)
+        store = _row(conn, 'management_stores', 'code', before['store_code'], lock=True)
+        if target['deleted'] or target['status'] != 'Activo' or store['deleted'] or store['status'] != 'Activo':
+            raise ManagementError('Activa el PDV y el tipo de destino antes de cambiarlo.', 409)
+        pending = conn.execute("SELECT status,payload_json FROM api_jobs WHERE point_id=? AND status IN ('queued','running','failed')", (before['point_id'],)).fetchall()
+        if any(r['status'] in ('queued','running') or (json.loads(r['payload_json'] or '{}').get('remote_submitted') and not json.loads(r['payload_json'] or '{}').get('remote_final_failed')) for r in pending):
+            raise ManagementError('Espera o recupera la captura pendiente antes de cambiar el tipo.', 409)
+        for tid, delta in ((before['type_id'], -1), (type_id, 1)):
+            assignment = conn.execute('SELECT * FROM management_assignments WHERE store_code=? AND type_id=?', (before['store_code'], tid)).fetchone()
+            quantity = (assignment['quantity'] if assignment else 0) + delta
+            if not 0 <= quantity <= 10000:
+                raise ManagementError('Revisa las cantidades de góndolas antes de cambiar el tipo.', 409)
+            _write_assignment(conn, before['store_code'], tid, quantity, assignment)
+        number = (conn.execute('SELECT MAX(number) AS n FROM management_instances WHERE store_code=? AND type_id=?', (before['store_code'], type_id)).fetchone()['n'] or 0) + 1
+    conn.execute('UPDATE management_instances SET label=?, note=?, type_id=?, number=?, version=version+1 WHERE id=?',
+                 (label, note, type_id, number, before['id']))
+    shelf = _row(conn, 'management_shelf_types', 'id', type_id)
+    # Point identity and reading snapshots stay intact; only the current display changes.
+    conn.execute('UPDATE points SET name=?, gondola_id=? WHERE id=?',
+                 (f"{store_name(conn, before['store_code'])} · {label or shelf['name'] + ' #' + str(number)}", f"{shelf['name']} #{number}", before['point_id']))
+    after = _row(conn, 'management_instances', 'id', before['id'])
+    _audit(conn, actor, 'instance.type' if type_id != before['type_id'] else 'instance.label', before['store_code'], before, after)
+
+
+def store_name(conn, code):
+    return _row(conn, 'management_stores', 'code', code)['name']
 
 
 def save_instance(instance_id, values, actor):

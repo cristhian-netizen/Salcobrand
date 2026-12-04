@@ -16,6 +16,19 @@ class StoreAssignment(Payload):
     version: StrictInt = Field(ge=0)
 
 
+class StoreInstance(Payload):
+    id: str
+    type_id: str
+    label: str = ""
+    version: StrictInt = Field(ge=1)
+
+
+class NewStoreInstance(Payload):
+    type_id: str
+    index: StrictInt = Field(ge=0, le=9999)
+    label: str = ""
+
+
 class StoreFields(Payload):
     name: str
     store_type: str
@@ -26,6 +39,8 @@ class StoreFields(Payload):
     status: str = "Activo"
     description: str = ""
     assignments: List[StoreAssignment] | None = None
+    instances: List[StoreInstance] | None = None
+    new_instances: List[NewStoreInstance] | None = None
 
 
 class StoreCreate(StoreFields):

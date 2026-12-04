@@ -228,6 +228,10 @@ def analyze_and_store(point_id: str, loaded: List[Tuple[bytes, str]], linear_met
     engine_ms = int((time.perf_counter() - t0) * 1000)
     if not analysis.get("is_pharmacy_shelf", True):
         raise AnalysisRejected(analysis.get("rejection_reason") or "La imagen no parece ser una góndola/estante de farmacia.")
+    import shelf_validation
+    evidence = shelf_validation.observe(analysis, capture_context, captured_by)
+    if evidence:
+        analysis = {**analysis, "engine": {**(analysis.get("engine") or {}), "shelf_level_validation": evidence}}
     # Un cartel sobre la góndola o la base vacía no son niveles: se alinean los niveles con las bandas del planograma.
     planogram = plan_snapshot if plan_snapshot is not None else db.get_planogram(planogram_id) if planogram_id else None
     try:

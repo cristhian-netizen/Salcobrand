@@ -55,3 +55,9 @@ transferencia inicial y respaldo está en [deploy/kilby/README.md](deploy/kilby/
 
 Los documentos `PROFILE-MIGRATION.md` y `MIGRATION-PARITY.md` registran el recorrido
 y las comprobaciones de la migración anterior.
+
+### Góndolas por PDV y validación de niveles
+
+En Puntos de venta → Crear/Editar se puede nombrar cada góndola física y cambiar su tipo conservando su ID y sus lecturas. Los nombres son locales al PDV; el maestro de Infraestructura no cambia. El formulario guarda los nombres, cambios de tipo y cantidades en una transacción con control de versiones. Las capturas pendientes deben terminar o recuperarse antes de cambiar el tipo. En Escanear, cada opción identifica la góndola física por su nombre local y tipo; se mantienen la miniatura y las medidas del tipo.
+
+Las nuevas mediciones registran los niveles configurados y los detectados por el motor antes de alinearlos al planograma. No se suman niveles de fotos superpuestas. Una diferencia, o la imposibilidad de verificar, aparece en el resultado y detalle de la medición. Solo recibe la validación su autor y, si el autor era reponedor al escanear, los analistas actualmente asignados a ese PDV. La API filtra esta información por destinatario; administrador y superusuario no reciben la alerta. No modifica la góndola ni bloquea automáticamente la medición. No se reconstruye evidencia previa de mediciones antiguas.

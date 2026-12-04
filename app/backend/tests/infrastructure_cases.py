@@ -222,3 +222,78 @@ class InfrastructureCases:
         self.assertEqual(admin.patch('/api/admin/shelf-types/'+t['id'],json=update).status_code,200)
         self.assertFalse(admin.get('/api/points/point-a').json()['can_capture'])
         self.assertEqual(admin.put(path,json={'quantity':2,'version':3}).status_code,409)
+
+    def test_named_instances_move_type_atomically_preserving_identity_and_snapshots(self):
+        admin = self.client('admin')
+        admin.get('/api/admin/stores')
+        first = self.create_type()
+        second = admin.post('/api/admin/shelf-types', json={'name':'G2', 'width_cm':150, 'depths':[40,40,40]}).json()
+        state = admin.put(f"/api/admin/stores/L128/shelf-assignments/{first['id']}", json={'quantity':2,'version':0}).json()
+        instance = state['instances'][0]
+        import infrastructure
+        original = infrastructure.capture_context(instance['point_id'])
+        historic = self.db.add_reading(instance['point_id'], self.analysis, [], captured_by='replenisher', capture_context=original)
+        store = next(item for item in admin.get('/api/admin/stores').json() if item['code']=='L128')
+        payload = {**self.store_payload(), 'version':store['version']}
+        payload.pop('code')
+        payload.update(assignments=[{'type_id':first['id'],'quantity':1,'version':1},{'type_id':second['id'],'quantity':1,'version':0}],
+                       instances=[{'id':instance['id'],'type_id':second['id'],'label':'Góndola de desodorantes','version':instance['version']}])
+        response = admin.patch('/api/admin/stores/L128', json=payload)
+        self.assertEqual(response.status_code,200,response.text)
+        state = admin.get('/api/admin/infrastructure?store_code=L128').json()
+        moved = next(item for item in state['instances'] if item['id']==instance['id'])
+        self.assertEqual((moved['point_id'],moved['type_id'],moved['label'],moved['active']), (instance['point_id'],second['id'],'Góndola de desodorantes',1))
+        self.assertEqual({item['type_id']:item['quantity'] for item in state['assignments']}, {first['id']:1, second['id']:1})
+        self.assertEqual(self.db.get_reading(historic['id'])['infrastructure'],original)
+        context = infrastructure.capture_context(instance['point_id'])
+        self.assertEqual((context['width_cm'],context['depths'],context['label']), (150,[40,40,40],'Góndola de desodorantes'))
+        self.assertEqual(admin.patch('/api/admin/stores/L128', json=payload).status_code,409)
+        self.assertEqual(next(t for t in state['types'] if t['id']==first['id'])['name'],first['name'])
+
+    def test_new_store_instance_names_and_invalid_edits_roll_back(self):
+        admin = self.client('admin')
+        first = self.create_type()
+        payload = {**self.store_payload(), 'assignments':[{'type_id':first['id'],'quantity':2,'version':0}],
+                   'new_instances':[{'type_id':first['id'],'index':0,'label':'Desodorantes'},{'type_id':first['id'],'index':1,'label':'Salud sexual'}]}
+        response = admin.post('/api/admin/stores',json=payload)
+        self.assertEqual(response.status_code,201,response.text)
+        state = admin.get('/api/admin/infrastructure?store_code='+payload['code']).json()
+        self.assertEqual({i['label'] for i in state['instances']},{'Desodorantes','Salud sexual'})
+        # An invalid name slot must roll back the new store and assignments together.
+        invalid = {**payload,'code':'NEW-ROLLBACK','new_instances':[{'type_id':first['id'],'index':9,'label':'No existe'}]}
+        self.assertEqual(admin.post('/api/admin/stores',json=invalid).status_code,409)
+        self.assertNotIn('NEW-ROLLBACK',{s['code'] for s in admin.get('/api/admin/stores').json()})
+
+    def test_level_validation_recipients_and_raw_pre_alignment_evidence(self):
+        import shelf_validation
+        evidence = shelf_validation.observe({**self.analysis,'shelf_levels_detected':6}, {'depths':[30]*5,'type_name':'G1'}, 'replenisher')
+        self.assertEqual((evidence['expected'],evidence['detected'],evidence['status']),(5,6,'mismatch'))
+        for author, visible in [('replenisher',{'replenisher','analyst'}),('analyst',{'analyst'})]:
+            evidence = shelf_validation.observe({**self.analysis,'shelf_levels_detected':6}, {'depths':[30]*5,'type_name':'G1'}, author)
+            # Final stored count can be aligned to five; the warning retains the raw six.
+            reading = self.db.add_reading('point-a',{**self.analysis,'shelf_levels_detected':5,'engine':{'shelf_level_validation':evidence}},[],captured_by=author)
+            for user in ('admin','viewer','analyst','replenisher','legacy-supervisor'):
+                response = self.client(user).get('/api/readings/'+str(reading['id']))
+                if response.status_code==403:
+                    self.assertNotIn(user,visible)
+                    continue
+                self.assertEqual(response.status_code,200,response.text)
+                data = response.json()
+                # legacy-supervisor is another assigned analyst: only sees replenisher alerts.
+                allowed = user in visible or (author=='replenisher' and user=='legacy-supervisor')
+                self.assertEqual('level_validation' in data,allowed,(author,user))
+                self.assertNotIn('shelf_level_validation',data.get('engine') or {})
+                if allowed:self.assertEqual(data['level_validation']['detected'],6)
+        self.assertEqual(shelf_validation.observe(self.analysis, {'depths':[30]}, 'analyst')['status'],'match')
+        self.assertEqual(shelf_validation.observe({}, {'depths':[30]}, 'analyst')['status'],'unverified')
+        self.assertIsNone(shelf_validation.observe(self.analysis, {}, 'analyst'))
+        from pathlib import Path
+        body = (Path(__file__).resolve().parents[1] / 'core.py').read_text(encoding='utf-8')
+        self.assertLess(body.index('shelf_validation.observe('),body.index('level_alignment.align('))
+        # The same counts in several photos are not added together.
+        multiple = shelf_validation.observe({'shelf_levels_detected':6,'engine':{'images':[{'levels':6},{'levels':6}]}}, {'depths':[30]*5}, 'replenisher')
+        self.assertEqual(multiple['detected'],6)
+        # A foreign PDV never gains an assigned analyst's alert.
+        foreign_evidence = shelf_validation.observe({'shelf_levels_detected':6}, {'depths':[30]*5}, 'replenisher')
+        private = self.db.add_reading('point-c',{**self.analysis,'engine':{'shelf_level_validation':foreign_evidence}},[],captured_by='replenisher')
+        self.assertNotIn('level_validation',shelf_validation.for_user(private,self.db.get_user('analyst')))

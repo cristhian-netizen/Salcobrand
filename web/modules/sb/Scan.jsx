@@ -97,6 +97,7 @@ export default function Scan({ user, rest, go, notify }) {
   const [reference,setReference]=useState({query:'',id:'',loading:false,error:''});
   const [classification, setClassification] = useState({category: '', subcategories: []});
   const [shelfType, setShelfType] = useState('');
+  const [instanceId, setInstanceId] = useState(rest[0] || '');
   const [manualOverride, setManualOverride] = useState(false);
   const [manualDepths, setManualDepths] = useState(['']);
   const [photos, setPhotos] = useState([]);
@@ -132,12 +133,14 @@ export default function Scan({ user, rest, go, notify }) {
   const types = (points.data?.captureOptions.types || []).filter(type => type.store_code === selectedStore).sort(byLocationName);
   const hasAssigned = !points.data?.captureOptions.manual_stores.includes(selectedStore);
   const manualMode = !hasAssigned || manualOverride;
-  const selectedType = shelfType;
+  const instances = storePoints.filter(point => types.some(type => type.id===point.infrastructure?.type_id)).sort((a,b) => byLocationName({name:a.infrastructure.label || a.name},{name:b.infrastructure.label || b.name}));
+  const chosenInstance = instances.find(point => point.id===instanceId);
+  const selectedType = chosenInstance?.infrastructure.type_id || shelfType;
   const selectedShelf = types.find(type => type.id === selectedType);
   const resolution = capturePointForType(storePoints, selectedType, classification, enabled(user, 'planograms')&&!points.data?.captureOptions.shared_plan_assignments);
-  const selected = manualMode ? null : resolution.point;
+  const selected = manualMode ? null : chosenInstance || null;
   const categories = points.data?.captureOptions.categories || {};
-  const referencePoint = selected || (manualOverride ? resolution.point : null);
+  const referencePoint = selected || (manualOverride ? chosenInstance || resolution.point : null);
   const planClassification = enabled(user, 'planograms')&&!points.data?.captureOptions.shared_plan_assignments ? referencePoint?.planogram_classification : null;
   const captureClassification = planClassification?.category ? planClassification : classification;
   const subcategories = categories[classification.category] || [];
@@ -152,7 +155,7 @@ export default function Scan({ user, rest, go, notify }) {
     if (!points.data || busy || result || job?.status === 'done') return;
     const preferredStore = storeCode || (currentPoint && pointStoreCode(currentPoint));
     const nextStore = visibleStores.find(store => store.code === preferredStore)?.code || visibleStores[0]?.code || '';
-    if (nextStore !== storeCode) { setStoreCode(nextStore); setShelfType(''); setMeters(''); setManualOverride(false); setManualDepths(['']); }
+    if (nextStore !== storeCode) { setStoreCode(nextStore); setShelfType(''); setInstanceId(''); setMeters(''); setManualOverride(false); setManualDepths(['']); }
     const storePoints = list.filter(point => pointStoreCode(point) === nextStore);
     if (pointId && !storePoints.some(point => point.id === pointId)) {
       setPointId('');
@@ -490,7 +493,7 @@ export default function Scan({ user, rest, go, notify }) {
               Región
               <select value={location.region} disabled={busy} onChange={event => {
                 setLocation({...location, region: event.target.value, commune: ''});
-                setStoreCode(''); setShelfType(''); setMeters(''); setManualOverride(false); setManualDepths(['']); setPointId(''); requestId.current = null;
+                setStoreCode(''); setShelfType(''); setInstanceId(''); setMeters(''); setManualOverride(false); setManualDepths(['']); setPointId(''); requestId.current = null;
               }}>
                 <option value="">Todas las regiones</option>
                 {orderRegions(regions).map(region => <option key={region.code} value={region.name}>{region.name}</option>)}
@@ -500,7 +503,7 @@ export default function Scan({ user, rest, go, notify }) {
               Comuna
               <select value={location.commune} disabled={busy || !location.region} aria-describedby="scan-commune-note" onChange={event => {
                 setLocation({...location, commune: event.target.value});
-                setStoreCode(''); setShelfType(''); setMeters(''); setManualOverride(false); setManualDepths(['']); setPointId(''); requestId.current = null;
+                setStoreCode(''); setShelfType(''); setInstanceId(''); setMeters(''); setManualOverride(false); setManualDepths(['']); setPointId(''); requestId.current = null;
               }}>
                 <option value="">{location.region ? 'Todas las comunas' : 'Selecciona primero una región'}</option>
                 {communes.map(commune => <option key={commune.code} value={commune.name}>{commune.name}</option>)}
@@ -518,7 +521,7 @@ export default function Scan({ user, rest, go, notify }) {
             <label>
               Punto de venta
               <select value={selectedStore} disabled={busy || !visibleStores.length} aria-describedby="scan-pdv-note" onChange={event => {
-                setStoreCode(event.target.value); setShelfType(''); setMeters(''); setManualOverride(false); setManualDepths(['']); setPointId(''); requestId.current = null;
+                setStoreCode(event.target.value); setShelfType(''); setInstanceId(''); setMeters(''); setManualOverride(false); setManualDepths(['']); setPointId(''); requestId.current = null;
               }}>
                 {!visibleStores.length && <option value="">Sin PDV con esos filtros</option>}
                 {visibleStores.map(store => <option key={store.code} value={store.code}>{store.name} ({store.code}) · {store.commune || 'Comuna sin dato'}</option>)}
@@ -533,13 +536,13 @@ export default function Scan({ user, rest, go, notify }) {
             {enabled(user,'planograms') && <CapturePlanograms store={selectedStore} classification={classification} typeId={selectedType||''} onReference={setReference} preferredPlan={referencePoint?.planogram_id}/>}
             {planClassification?.category && <p className="sb-hint full">La comparación del tipo seleccionado utiliza el planograma completo.</p>}
             <div className="full scan-type-picker">
-              <label>Tipo de góndola<select value={selectedType} disabled={busy || !selectedStore || manualMode || !types.length} onChange={event => {
-                const next = capturePointForType(storePoints,event.target.value,classification,enabled(user,'planograms')&&!points.data?.captureOptions.shared_plan_assignments).point;
+              <label>Tipo de góndola<select value={chosenInstance?.id || ''} disabled={busy || !selectedStore || manualMode || !instances.length} onChange={event => {
+                const next = instances.find(point => point.id===event.target.value);
                 if (!points.data?.captureOptions.shared_plan_assignments && !classification.category && next?.planogram_classification?.category) setClassification(next.planogram_classification);
-                setShelfType(event.target.value); setPointId(''); setMeters(''); requestId.current = null;
+                setInstanceId(event.target.value); setShelfType(next?.infrastructure.type_id || ''); setPointId(''); setMeters(''); requestId.current = null;
               }}>
-                <option value="">{hasAssigned ? 'Selecciona un tipo de góndola' : 'Sin tipos asociados a este PDV'}</option>
-                {types.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}
+                <option value="">{hasAssigned ? 'Selecciona una góndola del PDV' : 'Sin tipos asociados a este PDV'}</option>
+                {instances.map(point => <option key={point.id} value={point.id}>{point.infrastructure.label ? `${point.infrastructure.label} · ${point.infrastructure.type_name}` : `${point.infrastructure.type_name} · Góndola ${point.infrastructure.number}`}</option>)}
               </select></label>
               <button type="button" disabled={busy || !selectedStore || !hasAssigned} aria-pressed={manualOverride} onClick={() => {
                 setClassification(captureClassification); setManualOverride(value => !value); setMeters(''); setManualDepths(['']); setPointId(''); requestId.current = null;
@@ -547,11 +550,11 @@ export default function Scan({ user, rest, go, notify }) {
             </div>
             {!manualMode && selectedShelf && <div className="full scan-shelf-details">
               <ShelfPhoto photo={selectedShelf.photo} name={selectedShelf.name}/>
-              <div><strong>{selectedShelf.name}</strong><p>Ancho {selectedShelf.width_cm} cm · Alto {selectedShelf.height_cm ?? 'sin especificar'}{selectedShelf.height_cm ? ' cm' : ''} · {selectedShelf.levels} {selectedShelf.levels === 1 ? 'nivel' : 'niveles'}</p>
+              <div><strong>{chosenInstance?.infrastructure.label || selectedShelf.name}</strong>{chosenInstance?.infrastructure.label && <p>Tipo {selectedShelf.name}</p>}<p>Ancho {selectedShelf.width_cm} cm · Alto {selectedShelf.height_cm ?? 'sin especificar'}{selectedShelf.height_cm ? ' cm' : ''} · {selectedShelf.levels} {selectedShelf.levels === 1 ? 'nivel' : 'niveles'}</p>
                 <ul>{selectedShelf.depths.map((depth,index) => <li key={index}>Nivel {index + 1} · Profundidad {depth} cm</li>)}</ul>
               </div>
             </div>}
-            {!manualMode && resolution.ambiguous && <p className="message full" role="alert">Hay varios planogramas para este tipo. Selecciona la categoría y subcategorías correspondientes. Si la ambigüedad continúa, el Administrador debe revisar las referencias asignadas.</p>}
+            {!manualMode && !chosenInstance && resolution.ambiguous && <p className="message full" role="alert">Hay varios planogramas para este tipo. Selecciona la categoría y subcategorías correspondientes. Si la ambigüedad continúa, el Administrador debe revisar las referencias asignadas.</p>}
             {!manualMode && selectedShelf && !selected && !resolution.ambiguous && <p className="sb-hint full">No hay una referencia disponible para esta categoría en el tipo elegido. Revisa las asignaciones o utiliza las medidas manuales.</p>}
             <label>Ancho de la góndola en metros (opcional)<input type="number" min="0.1" max="30" step="any" value={displayedMeters} disabled={busy || !manualMode} onChange={event => {setMeters(event.target.value);requestId.current = null;}} placeholder="Ej.: 1.2"/></label>
             {manualMode && <>

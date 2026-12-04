@@ -659,7 +659,8 @@ def api_export_all_csv(user: dict = Depends(require_report)):
 @app.get("/api/points")
 def api_list_points(user: dict = Depends(require_user)):
     """Rol tienda: solo los puntos con points.store_id == store_id del usuario. Supervisor/admin: todos."""
-    return infrastructure.annotate_points(db.list_points_with_latest(store_scope(user), captured_by=profiles.reading_author(user)))
+    import shelf_validation
+    return shelf_validation.present(infrastructure.annotate_points(db.list_points_with_latest(store_scope(user), captured_by=profiles.reading_author(user))), user)
 
 
 @app.post("/api/points")
@@ -815,7 +816,8 @@ def api_update_planogram_prices(planogram_id: str, payload: PlanogramPricesPaylo
 def api_get_point(point_id: str, user: dict = Depends(require_user)):
     authorize_point(point_id, user)
     point = db.get_point(point_id, captured_by=profiles.reading_author(user))
-    return infrastructure.annotate_points([point])[0]
+    import shelf_validation
+    return shelf_validation.present(infrastructure.annotate_points([point])[0], user)
 
 
 @app.get("/api/points/{point_id}/export.csv")
@@ -890,7 +892,8 @@ async def api_analyze(
             j = await run_in_threadpool(db.get_job, job["job_id"])
             if j and j["status"] == "done" and j.get("reading_id"):
                 reading = await run_in_threadpool(db.get_reading, j["reading_id"])
-                yield _json.dumps(reading, ensure_ascii=False)
+                import shelf_validation
+                yield _json.dumps(shelf_validation.for_user(reading, user), ensure_ascii=False)
                 return
             if j and j["status"] == "failed":
                 err = j.get("error") or "Error al analizar la imagen"
@@ -1064,7 +1067,8 @@ def api_get_reading(reading_id: int, user: dict = Depends(require_user)):
     r = db.get_reading(reading_id)
     if not r:
         raise HTTPException(status_code=404, detail="Lectura no encontrada")
-    return r
+    import shelf_validation
+    return shelf_validation.for_user(r, user)
 
 
 @app.delete("/api/readings/{reading_id}")
@@ -1082,7 +1086,8 @@ def api_move_reading(reading_id: int, payload: ReadingMovePayload, user: dict = 
     authorize_reading(reading_id, user)
     authorize_point(payload.point_id, user)
     import gondola_check
-    return gondola_check.move_reading(reading_id, payload.point_id, user["username"])
+    import shelf_validation
+    return shelf_validation.for_user(gondola_check.move_reading(reading_id, payload.point_id, user["username"]), user)
 
 
 @app.get("/api/review/pending")
@@ -1213,7 +1218,8 @@ def api_summary(days: int = 7, user: dict = Depends(require_user)):
     período y agrupación por local (`stores`). Rol tienda: solo su local."""
     summary = db.panel_summary(days, store_id=store_scope(user), captured_by=profiles.reading_author(user))
     summary["points"] = infrastructure.annotate_points(summary["points"])
-    return summary
+    import shelf_validation
+    return shelf_validation.present(summary, user)
 
 
 @app.get("/api/points/{point_id}/trends")

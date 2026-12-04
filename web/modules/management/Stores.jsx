@@ -56,6 +56,19 @@ export default function Stores({notify}) {
 function StoreForm({store, catalog, onSaved, onClose}) {
   const infrastructure = useApi(() => api('/api/admin/infrastructure' + (store.code ? '?store_code=' + enc(store.code) : '')), [store.code]);
   const [quantities, setQuantities] = useState({});
+  const [instanceEdits, setInstanceEdits] = useState({});
+  const [newNames, setNewNames] = useState({});
+  const activeInstances = (infrastructure.data?.instances || []).filter(item => item.active);
+  const currentType = item => instanceEdits[item.id]?.type_id ?? item.type_id;
+  const currentQuantity = type => Number(quantities[type.id] ?? assignment(type)?.quantity ?? 0);
+  function editInstance(item, key, value) {
+    if (key === 'type_id' && value !== currentType(item)) {
+      const oldType = infrastructure.data.types.find(type => type.id === currentType(item));
+      const nextType = infrastructure.data.types.find(type => type.id === value);
+      setQuantities(values => ({...values, [oldType.id]:currentQuantity(oldType)-1, [nextType.id]:currentQuantity(nextType)+1}));
+    }
+    setInstanceEdits(values => ({...values, [item.id]:{...values[item.id], [key]:value}}));
+  }
   const assignment = type => infrastructure.data?.assignments.find(item => item.store_code === store.code && item.type_id === type.id);
 
   const [form, setForm] = useState({code: '', name: '', store_type: catalog.store_types.includes('Farmacia') ? 'Farmacia' : catalog.store_types[0] || '', region: '', commune: '', address: '', manager: '', status: 'Activo', description: '', ...store});
@@ -64,6 +77,8 @@ function StoreForm({store, catalog, onSaved, onClose}) {
   const payload = () => {
     if (!infrastructure.data || infrastructure.loading || infrastructure.error) throw Error('Espera a que se cargue el catálogo de góndolas.');
     return {...Object.fromEntries(['name','store_type','region','commune','address','manager','status','description', store.code ? 'version' : 'code'].map(k => [k, form[k]])),
+      instances:activeInstances.filter(item => instanceEdits[item.id]).map(item => ({id:item.id, version:item.version, type_id:currentType(item), label:instanceEdits[item.id]?.label ?? item.label ?? ''})),
+      new_instances:infrastructure.data.types.flatMap(type => Array.from({length:Math.max(0,currentQuantity(type)-activeInstances.filter(item => currentType(item)===type.id).length)},(_,index) => ({type_id:type.id,index,label:newNames[type.id+':'+index] || ''}))),
       assignments:infrastructure.data.types.map(type => ({type_id:type.id,quantity:Number(quantities[type.id] ?? assignment(type)?.quantity ?? 0),version:assignment(type)?.version || 0}))};
   };
   return <SaveForm path={'/api/admin/stores' + (store.code ? '/' + enc(store.code) : '')} method={store.code ? 'PATCH' : 'POST'} payload={payload} onSaved={onSaved} onClose={onClose}>
@@ -82,11 +97,23 @@ function StoreForm({store, catalog, onSaved, onClose}) {
         <label>Cantidad de {type.name}<input type="number" min="0" max="10000" step="1" required value={quantities[type.id] ?? assignment(type)?.quantity ?? 0} onChange={event => setQuantities({...quantities,[type.id]:event.target.value})}/></label>
       </div>) : <p>Crea primero los tipos en Infraestructura.</p>}
     </fieldset>
+    {infrastructure.data && <fieldset className="full store-instance-editor"><legend>Góndolas de este punto de venta</legend>
+      <p className="sb-hint">El nombre pertenece solo a este PDV. Puedes cambiar el tipo sin eliminar la góndola ni su historial. Las nuevas mediciones usarán las medidas del tipo elegido.</p>
+      {activeInstances.map(item => <div className="store-instance-row" key={item.id}>
+        <label>Nombre de góndola en este PDV<input maxLength={120} value={instanceEdits[item.id]?.label ?? item.label ?? ''} placeholder={`${item.type_name} · Góndola ${item.number}`} onChange={event => editInstance(item,'label',event.target.value)}/></label>
+        <label>Tipo de góndola<select value={currentType(item)} onChange={event => editInstance(item,'type_id',event.target.value)}>{sortByName(infrastructure.data.types).map(type => <option key={type.id} value={type.id} disabled={type.status!=='Activo' && type.id!==item.type_id}>{type.name}</option>)}</select></label>
+        <small>{item.readings_count} mediciones · Identidad e historial conservados</small>
+      </div>)}
+      {infrastructure.data.types.flatMap(type => Array.from({length:Math.max(0,currentQuantity(type)-activeInstances.filter(item => currentType(item)===type.id).length)},(_,index) => <div className="store-instance-row" key={type.id+':'+index}>
+        <label>Nombre de góndola nueva en este PDV<input maxLength={120} value={newNames[type.id+':'+index] || ''} placeholder={`${type.name} · Nueva góndola ${index+1}`} onChange={event => setNewNames(values => ({...values,[type.id+':'+index]:event.target.value}))}/></label><span>{type.name}</span>
+      </div>))}
+      {!activeInstances.length && !infrastructure.data.types.some(type => currentQuantity(type)>0) && <p className="sb-hint">Asigna una cantidad por tipo para nombrar las góndolas.</p>}
+    </fieldset>}
   </SaveForm>;
 }
 
 function History({store, onClose}) {
   const data = useApi(() => api('/api/admin/stores/' + enc(store.code) + '/history'), [store.code]);
-  const labels = {'store.create':'PDV creado','store.update':'PDV editado','store.retire':'PDV eliminado','store.restore':'PDV restaurado','assignment.quantity':'Cantidad actualizada','assignment.type-delete':'Tipo de góndola eliminado','instance.link-existing':'Góndola vinculada','instance.label':'Etiqueta editada'};
+  const labels = {'store.create':'PDV creado','store.update':'PDV editado','store.retire':'PDV eliminado','store.restore':'PDV restaurado','assignment.quantity':'Cantidad actualizada','assignment.type-delete':'Tipo de góndola eliminado','instance.link-existing':'Góndola vinculada','instance.label':'Nombre local editado','instance.type':'Tipo de góndola cambiado'};
   return <Modal title={'Historial · ' + store.code} onClose={onClose}><ErrorBox error={data.error} onRetry={data.reload}/>{data.loading ? <Loading/> : !data.data?.length ? <Empty>Sin cambios registrados desde la migración.</Empty> : <ol className="mg-history">{data.data.map((e,i) => <li key={i}><b>{labels[e.action] || e.action}</b><small>{fmt.dateTime(e.created_at)} · {e.actor}</small><details><summary>Ver cambio</summary><pre>{JSON.stringify({antes:e.before,después:e.after},null,2)}</pre></details></li>)}</ol>}</Modal>;
 }

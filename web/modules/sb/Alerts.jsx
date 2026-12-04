@@ -29,19 +29,6 @@ function CustomerAlerts({ user, go, notify }) {
     setFilters(previous => ({ ...previous, [key]: value, ...(key === 'store' ? { point: '' } : {}) }));
     setError('');
   }
-  async function toggle(row) {
-    setBusy(true);
-    setError('');
-    try {
-      const status = row.status === 'Resuelta' ? 'Pendiente' : 'Resuelta';
-      await api(`/api/alerts/readings/${row.reading.id}/${row.kind}`, {
-        method: 'PATCH', body: { status, version: row.version, fingerprint: row.fingerprint },
-      });
-      notify(status === 'Resuelta' ? 'Hallazgo marcado como resuelto.' : 'Hallazgo reabierto.');
-      await reload();
-    } catch (exception) { setError(exception.message); }
-    finally { setBusy(false); }
-  }
   async function resolveSupplier(id) {
     setBusy(true);
     setError('');
@@ -77,7 +64,7 @@ function CustomerAlerts({ user, go, notify }) {
     <ManualShelfAlerts user={user} go={go} store={filters.store}/>
     {current && <>
       <Rejections data={current} user={user} onOpen={setSelected} />
-      <Findings rows={current.findings} user={user} busy={busy || loading} onToggle={toggle} onOpen={setSelected} />
+      <Findings rows={current.findings} onOpen={setSelected} />
       <OperationalAlerts data={current} user={user} go={go} busy={busy || loading} onResolve={resolveSupplier} />
     </>}
     {selected && <HomeReadingDetail row={selected} user={user} go={go} onClose={() => { setSelected(null); reload(); }} />}

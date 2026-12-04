@@ -137,6 +137,7 @@ def submit(point_id, images, meters, user, request_id, selection=None, manual_st
                     if len(plan_snapshot.get('subcategories',[]))>1 or not (selection or {}).get('category'):
                         context.pop('subcategory',None)
                         context.update(category=plan_snapshot['category'],subcategories=plan_snapshot.get('subcategories',[]))
+                context['capturedProfile'] = profiles.profile_of(user)
                 payload = {"image_paths": paths, "linear_meters": meters, "planogram_id": plan_id,
                            "plan_snapshot": plan_snapshot,
                            "infrastructure": context, "user": user["username"], "via": "app"}

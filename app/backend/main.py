@@ -867,6 +867,7 @@ async def api_analyze(
     point = db.get_point(point_id)
 
     capture_context = infrastructure.capture_context(point_id)
+    capture_context = {**(capture_context or {}), 'capturedProfile': profiles.profile_of(user)}
 
     try:
         loaded = await core.read_image_uploads(images)

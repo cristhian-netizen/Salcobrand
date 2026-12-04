@@ -15,7 +15,7 @@ def observe(analysis, context, author):
     user = db.get_user(author) if author else None
     return {'expected': expected, 'detected': detected,
             'status': 'unverified' if detected is None else 'match' if detected == expected else 'mismatch',
-            'author_profile': profiles.profile_of(user) if user else None,
+            'author_profile': context.get('capturedProfile') or (profiles.profile_of(user) if user else None),
             'shelf_name': context.get('label') or context.get('type_name') or 'Góndola manual'}
 
 

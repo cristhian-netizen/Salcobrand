@@ -194,6 +194,14 @@ def save_store(values, actor, code=None):
         # Validate client versions before any move changes assignment counts.
         for item in assignments or []:
             _assignment(conn, code or values.get('code'), item['type_id'], item['version'])
+        if values.get('layouts') is not None:
+            if edits or values.get('new_instances'):
+                raise ManagementError('Usa una sola modalidad para guardar la distribución de góndolas.')
+            import shelf_layouts
+            prepared=shelf_layouts.prepare(conn,code or values.get('code'),values['layouts'],values.get('layout_inventory'),assignments)
+            saved=write_store(conn,values,actor,code)
+            shelf_layouts.apply(conn,saved['code'],prepared,actor)
+            return saved
         saved = write_store(conn, values, actor, code)
         for item in edits:
             before = _row(conn, 'management_instances', 'id', item['id'], lock=True)
@@ -341,7 +349,7 @@ def _write_assignment(conn, store_code, type_id, quantity, before):
         conn.execute("INSERT INTO management_assignments (store_code, type_id, quantity, updated_at) VALUES (?, ?, ?, ?)", (store_code, type_id, quantity, db.now_iso()))
 
 
-def _set_quantity(conn, store_code, type_id, quantity, version, actor):
+def _set_quantity(conn, store_code, type_id, quantity, version, actor, keep_ids=None):
     if isinstance(quantity, bool) or not isinstance(quantity, int) or not 0 <= quantity <= 10000:
         raise ManagementError("La cantidad debe ser un entero entre 0 y 10000.")
     store = _row(conn, "management_stores", "code", store_code, lock=True)
@@ -351,7 +359,7 @@ def _set_quantity(conn, store_code, type_id, quantity, version, actor):
     if quantity > old_quantity and (store["deleted"] or store["status"] != "Activo" or shelf["status"] != "Activo" or shelf["deleted"]):
         raise ManagementError("Activa el PDV y el tipo de góndola antes de aumentar su cantidad.", 409)
     instances = [dict(r) for r in conn.execute("SELECT * FROM management_instances WHERE store_code = ? AND type_id = ? ORDER BY number", (store_code, type_id)).fetchall()]
-    instances.sort(key=lambda item: (not item["active"], item["number"]))
+    instances.sort(key=lambda item: (item["id"] not in (keep_ids or set()), not item["active"], item["number"]))
     for index, instance in enumerate(instances):
         active = int(index < quantity)
         if instance["active"] != active:

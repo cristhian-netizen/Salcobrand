@@ -36,7 +36,24 @@ class NewStoreInstance(InstanceClassification):
     label: str = ""
 
 
+class LayoutMember(Payload):
+    id: str
+    version: StrictInt = Field(ge=1)
+
+
+class ShelfDistribution(Payload):
+    type_id: str
+    count: StrictInt = Field(ge=0, le=10000)
+    members: List[str] = Field(default_factory=list,max_length=10000)
+    label: str = Field(default='',max_length=120)
+    location: str = Field(default='',max_length=120)
+    category: str = ''
+    subcategories: List[str] = Field(default_factory=list,max_length=1000)
+
+
 class StoreFields(Payload):
+    layouts: List[ShelfDistribution] | None = Field(default=None,max_length=10000)
+    layout_inventory: List[LayoutMember] | None = Field(default=None,max_length=50000)
     name: str
     store_type: str
     region: str

@@ -8,7 +8,8 @@ import {useApi, Header, Card, Loading, Empty, ErrorBox, Modal, Pill} from '../sb
 import {SaveForm, StatusField, sortByName, enc} from './shared';
 import StoreExcel from './StoreExcel';
 import ShelfPhoto from './ShelfPhoto';
-import InstanceClassification from './InstanceClassification';
+import ShelfDistributions from './ShelfDistributions';
+import {distributions,distributionError,distributionPayload} from './shelf-distributions.mjs';
 
 export default function Stores({notify}) {
   const [deleted, setDeleted] = useState(false);
@@ -56,37 +57,35 @@ export default function Stores({notify}) {
 
 function StoreForm({store, catalog, onSaved, onClose}) {
   const infrastructure = useApi(() => api('/api/admin/infrastructure' + (store.code ? '?store_code=' + enc(store.code) : '')), [store.code]);
-  const [quantities, setQuantities] = useState({});
-  const [instanceEdits, setInstanceEdits] = useState({});
-  const [newNames, setNewNames] = useState({});
-  const [newClassifications, setNewClassifications] = useState({});
-  const [newLocations, setNewLocations] = useState({});
-  const classificationOf = item => instanceEdits[item.id]?.classification ?? item.product_classification ?? {};
-  const categories = infrastructure.data?.categories || {};
-  const activeInstances = (infrastructure.data?.instances || []).filter(item => item.active);
-  const currentType = item => instanceEdits[item.id]?.type_id ?? item.type_id;
-  const currentQuantity = type => Number(quantities[type.id] ?? assignment(type)?.quantity ?? 0);
-  function editInstance(item, key, value) {
-    if (key === 'type_id' && value !== currentType(item)) {
-      const oldType = infrastructure.data.types.find(type => type.id === currentType(item));
-      const nextType = infrastructure.data.types.find(type => type.id === value);
-      setQuantities(values => ({...values, [oldType.id]:currentQuantity(oldType)-1, [nextType.id]:currentQuantity(nextType)+1}));
-    }
-    setInstanceEdits(values => ({...values, [item.id]:{...values[item.id], [key]:value}}));
-  }
   const assignment = type => infrastructure.data?.assignments.find(item => item.store_code === store.code && item.type_id === type.id);
+  const [quantities, setQuantities] = useState({});
+  const [editedLayouts,setEditedLayouts]=useState(null);
+  const activeInstances=(infrastructure.data?.instances || []).filter(item=>item.active && item.store_code===store.code);
+  const layouts=editedLayouts ?? distributions(activeInstances);
+  const currentQuantity=type=>Number(quantities[type.id] ?? assignment(type)?.quantity ?? 0);
+  const layoutError=distributionError(layouts,infrastructure.data?.types || [],currentQuantity);
+  function editLayouts(next,row,values) {
+    if (row && values.type_id && values.type_id!==row.type_id) {
+      const oldType=infrastructure.data.types.find(type=>type.id===row.type_id);
+      const nextType=infrastructure.data.types.find(type=>type.id===values.type_id);
+      const count=Number(row.count || 0);
+      setQuantities(current=>({...current,[oldType.id]:currentQuantity(oldType)-count,[nextType.id]:currentQuantity(nextType)+count}));
+    }
+    setEditedLayouts(next);
+  }
 
   const [form, setForm] = useState({code: '', name: '', store_type: catalog.store_types.includes('Farmacia') ? 'Farmacia' : catalog.store_types[0] || '', region: '', commune: '', address: '', manager: '', status: 'Activo', description: '', ...store});
   const field = key => ({value: form[key], onChange: e => setForm({...form, [key]: e.target.value})});
   const communes = catalog.regions.find(r => r.name === form.region)?.communes || [];
   const payload = () => {
     if (!infrastructure.data || infrastructure.loading || infrastructure.error) throw Error('Espera a que se cargue el catálogo de góndolas.');
+    if (layoutError) throw Error(layoutError);
     return {...Object.fromEntries(['name','store_type','region','commune','address','manager','status','description', store.code ? 'version' : 'code'].map(k => [k, form[k]])),
-      instances:activeInstances.filter(item => instanceEdits[item.id]).map(item => ({id:item.id, version:item.version, type_id:currentType(item), label:instanceEdits[item.id]?.label ?? item.label ?? '', location:instanceEdits[item.id]?.location ?? item.location ?? '', location_position:(instanceEdits[item.id]?.location ?? item.location) ? Number(instanceEdits[item.id]?.location_position ?? item.location_position) || null : null, ...(instanceEdits[item.id]?.classification || {})})),
-      new_instances:infrastructure.data.types.flatMap(type => Array.from({length:Math.max(0,currentQuantity(type)-activeInstances.filter(item => currentType(item)===type.id).length)},(_,index) => ({type_id:type.id,index,label:newNames[type.id+':'+index] || '', ...(newClassifications[type.id+':'+index] || {category:'',subcategories:[]}), ...(newLocations[type.id+':'+index] || {location:'',location_position:null})}))),
+      layouts:distributionPayload(layouts),
+      layout_inventory:activeInstances.map(item=>({id:item.id,version:item.version})),
       assignments:infrastructure.data.types.map(type => ({type_id:type.id,quantity:Number(quantities[type.id] ?? assignment(type)?.quantity ?? 0),version:assignment(type)?.version || 0}))};
   };
-  return <SaveForm path={'/api/admin/stores' + (store.code ? '/' + enc(store.code) : '')} method={store.code ? 'PATCH' : 'POST'} payload={payload} onSaved={onSaved} onClose={onClose}>
+  return <SaveForm path={'/api/admin/stores' + (store.code ? '/' + enc(store.code) : '')} method={store.code ? 'PATCH' : 'POST'} payload={payload} validationError={layoutError} onSaved={onSaved} onClose={onClose}>
     <label>Código PDV<input {...field('code')} required maxLength={20} pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,19}" disabled={!!store.code}/></label>
     <label>Nombre del PDV<input {...field('name')} required maxLength={120}/></label><label>Tipo de PDV<select {...field('store_type')} required><option value="">Seleccionar tipo</option>{[...catalog.store_types].sort((a,b) => a.localeCompare(b,'es')).map(t => <option key={t}>{t}</option>)}</select></label>
     <StatusField value={form.status} onChange={status => setForm({...form,status})}/>
@@ -102,24 +101,8 @@ function StoreForm({store, catalog, onSaved, onClose}) {
         <label>Cantidad de {type.name}<input type="number" min="0" max="10000" step="1" required value={quantities[type.id] ?? assignment(type)?.quantity ?? 0} onChange={event => setQuantities({...quantities,[type.id]:event.target.value})}/></label>
       </div>) : <p>Crea primero los tipos en Infraestructura.</p>}
     </fieldset>
-    {infrastructure.data && <fieldset className="full store-instance-editor"><legend>Góndolas de este punto de venta</legend>
-      <p className="sb-hint">El nombre pertenece solo a este PDV. Puedes cambiar el tipo sin eliminar la góndola ni su historial. Las nuevas mediciones usarán las medidas del tipo elegido. El nombre es texto libre; la clasificación se selecciona del catálogo de Configuración. Para agrupar góndolas consecutivas, usa la misma ubicación y posiciones 1, 2, 3… de izquierda a derecha. Una exhibición separada debe tener otra ubicación.</p>
-      {activeInstances.map(item => <div className="store-instance-row" key={item.id}>
-        <label>Nombre de góndola en este PDV<input maxLength={120} value={instanceEdits[item.id]?.label ?? item.label ?? ''} placeholder={`${item.type_name} · Góndola ${item.number}`} onChange={event => editInstance(item,'label',event.target.value)}/></label>
-        <label>Tipo de góndola<select value={currentType(item)} onChange={event => editInstance(item,'type_id',event.target.value)}>{sortByName(infrastructure.data.types).map(type => <option key={type.id} value={type.id} disabled={type.status!=='Activo' && type.id!==item.type_id}>{type.name}</option>)}</select></label>
-        <label>Ubicación / conjunto<input maxLength={120} value={instanceEdits[item.id]?.location ?? item.location ?? ''} placeholder="Ej.: Pasillo central o junto a cajas" onChange={event => editInstance(item,'location',event.target.value)}/></label>
-        <label>Góndolas consecutivas<input type="number" min="1" max="10000" step="1" disabled={!(instanceEdits[item.id]?.location ?? item.location)} required={!!(instanceEdits[item.id]?.location ?? item.location)} value={instanceEdits[item.id]?.location_position ?? item.location_position ?? ''} onChange={event => editInstance(item,'location_position',event.target.value)}/></label>
-        <InstanceClassification categories={categories} value={classificationOf(item)} onChange={value => editInstance(item,'classification',value)}/>
-        <small>{item.readings_count} {item.readings_count===1 ? 'medición' : 'mediciones'} · Identidad e historial conservados</small>
-      </div>)}
-      {infrastructure.data.types.flatMap(type => Array.from({length:Math.max(0,currentQuantity(type)-activeInstances.filter(item => currentType(item)===type.id).length)},(_,index) => <div className="store-instance-row" key={type.id+':'+index}>
-        <label>Nombre de góndola nueva en este PDV<input maxLength={120} value={newNames[type.id+':'+index] || ''} placeholder={`${type.name} · Nueva góndola ${index+1}`} onChange={event => setNewNames(values => ({...values,[type.id+':'+index]:event.target.value}))}/></label><label>Tipo de góndola<input value={type.name} disabled/></label>
-        <label>Ubicación / conjunto<input maxLength={120} value={newLocations[type.id+':'+index]?.location || ''} placeholder="Ej.: Pasillo central o junto a cajas" onChange={event => setNewLocations(values => ({...values,[type.id+':'+index]:{...values[type.id+':'+index],location:event.target.value,location_position:event.target.value ? values[type.id+':'+index]?.location_position ?? null : null}}))}/></label>
-        <label>Góndolas consecutivas<input type="number" min="1" max="10000" step="1" disabled={!newLocations[type.id+':'+index]?.location} required={!!newLocations[type.id+':'+index]?.location} value={newLocations[type.id+':'+index]?.location_position ?? ''} onChange={event => setNewLocations(values => ({...values,[type.id+':'+index]:{...values[type.id+':'+index],location_position:Number(event.target.value)||null}}))}/></label>
-        <InstanceClassification categories={categories} value={newClassifications[type.id+':'+index] || {}} onChange={value => setNewClassifications(values => ({...values,[type.id+':'+index]:value}))}/>
-      </div>))}
-      {!activeInstances.length && !infrastructure.data.types.some(type => currentQuantity(type)>0) && <p className="sb-hint">Asigna una cantidad por tipo para nombrar las góndolas.</p>}
-    </fieldset>}
+    {infrastructure.data && <ShelfDistributions rows={layouts} types={infrastructure.data.types} categories={infrastructure.data.categories || {}} quantity={currentQuantity} onChange={editLayouts} error={layoutError}/>}
+
   </SaveForm>;
 }
 

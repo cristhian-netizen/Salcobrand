@@ -552,4 +552,5 @@
 
 #nv .scan-span-summary {padding:14px;border:1px solid var(--nv-border);border-radius:10px;background:var(--nv-bg);min-width:0;overflow-wrap:anywhere}
 #nv .scan-span-summary ol {margin:10px 0;padding-left:22px}
-#nv .reading-span-members {display:flex;flex-wrap:wrap;gap:8px 20px;padding-left:20px}
+#nv .reading-span-members {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;list-style:none;padding:0;margin:0 0 14px}
+#nv .reading-span-members li {padding:10px 12px;border:1px solid var(--nv-border);border-radius:8px;overflow-wrap:anywhere}

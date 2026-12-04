@@ -1,5 +1,6 @@
 ﻿'use client';
 import { useState } from 'react';
+import ManualShelfAlerts from '../alerts/ManualShelfAlerts';
 import AdministrativeAlerts from '../alerts/AdministrativeAlerts';
 import {profileOf} from '../../lib/profiles.mjs';
 import { api } from '../../lib/sb';
@@ -11,7 +12,7 @@ import HomeReadingDetail from '../home/HomeReadingDetail';
 
 const INITIAL = { status: 'Pendiente', store: '', point: '', from: '', to: '' };
 
-export default function Alerts(props) { return profileOf(props.user) === 'admin' ? <AdministrativeAlerts go={props.go}/> : <CustomerAlerts {...props}/>; }
+export default function Alerts(props) { return profileOf(props.user) === 'admin' ? <AdministrativeAlerts go={props.go} user={props.user}/> : <CustomerAlerts {...props}/>; }
 
 function CustomerAlerts({ user, go, notify }) {
   const [filters, setFilters] = useState(INITIAL);
@@ -73,6 +74,7 @@ function CustomerAlerts({ user, go, notify }) {
     </fieldset>
     <ErrorBox error={invalid ? 'La fecha Desde debe ser anterior o igual a Hasta.' : error || loadError} onRetry={invalid ? undefined : reload} />
     {loading && !current && <Loading text="Consultando hallazgos…" />}
+    <ManualShelfAlerts user={user} go={go} store={filters.store}/>
     {current && <>
       <Rejections data={current} user={user} onOpen={setSelected} />
       <Findings rows={current.findings} user={user} busy={busy || loading} onToggle={toggle} onOpen={setSelected} />

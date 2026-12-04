@@ -44,12 +44,13 @@ from span_cases import SpanCases
 from layout_cases import LayoutCases
 from named_capture_cases import NamedCaptureCases
 from manual_capture_cases import ManualCaptureCases
+from manual_shelf_cases import ManualShelfCases
 
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 
 
-class ProfileHTTPTests(ManualCaptureCases, NamedCaptureCases, LayoutCases, SpanCases, GondolaCases, DatasetLinkCases, DatasetCases, MaintenanceCases, GeminiCases, ImageCacheCases, KilbyCases, EmailAccessCases, SharedPlanCases, BrandSettingsCases, PortalImprovementsCases, SessionCases, ConsoleCases, UsageCases, PeopleCases, StoreExcelCases, AlertCases, DashboardCases, DetailCases, HomeCases, SettingsCases, ReportCases, CaptureCases, CatalogCases, InfrastructureCases, unittest.TestCase):
+class ProfileHTTPTests(ManualShelfCases, ManualCaptureCases, NamedCaptureCases, LayoutCases, SpanCases, GondolaCases, DatasetLinkCases, DatasetCases, MaintenanceCases, GeminiCases, ImageCacheCases, KilbyCases, EmailAccessCases, SharedPlanCases, BrandSettingsCases, PortalImprovementsCases, SessionCases, ConsoleCases, UsageCases, PeopleCases, StoreExcelCases, AlertCases, DashboardCases, DetailCases, HomeCases, SettingsCases, ReportCases, CaptureCases, CatalogCases, InfrastructureCases, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix="salcobrand-profile-tests-")

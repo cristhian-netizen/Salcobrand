@@ -567,3 +567,6 @@
 #nv .manual-capture-fields > .sb-form {margin:0;padding:0;box-shadow:none;background:transparent;border:0}
 #nv .shelf-type-reference h3 {margin:0 0 10px;font-size:14px}
 #nv .shelf-type-reference {min-width:0}
+
+#nv .manual-discovery-data {display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px}
+#nv .manual-discovery-data dd {margin:6px 0 0;font-weight:600;overflow-wrap:anywhere}

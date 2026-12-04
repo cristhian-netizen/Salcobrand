@@ -103,6 +103,7 @@ def submit(point_id, images, meters, user, request_id, selection=None, manual_st
                 if manual_store:
                     capture_selection.manual_store(conn, manual_store, manual_override)
                     context.update(capture_selection.manual_details(manual_input,meters,conn))
+                    if manual_input is not None:context['manual_unregistered']=not manual_reference
                     if manual_reference:
                         reference = infrastructure.capture_context(point_id)
                         point = db.get_point(point_id)

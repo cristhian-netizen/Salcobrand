@@ -183,10 +183,6 @@ export default function Scan({ user, rest, go, notify }) {
     else setManualOverride(false);
   }
 
-  function manualType(value) {
-    const type=manualTypes.find(item=>item.id===value);
-    setManualTypeId(value);setMeters(type ? String(type.width_cm/100) : '');setManualDepths(type?.depths.map(String) || ['']);requestId.current=null;
-  }
 
   useEffect(()=>{
     if (!selectedGroup || busy || result) return;
@@ -599,7 +595,7 @@ export default function Scan({ user, rest, go, notify }) {
               if(selectedGroup){setInstanceId(groupPoints[0].id);setClassification(selectedGroup.classification);setShelfCount(consecutiveRange(groupPoints,groupPoints[0],1,selectedGroup.classification).maximum);}
               setManualTypeId('');setManualCount(1);setManualDescription('');setMeters('');setManualDepths(['']);requestId.current=null;
             }}>{manualMode ? 'Usar góndola configurada' : 'Ingresar medidas manualmente'}</button></div>
-            {manualMode && <ManualCaptureFields types={manualTypes} typeId={manualTypeId} onType={manualType} width={meters} onWidth={value=>{setMeters(value);requestId.current=null;}} count={manualCount} onCount={value=>{setManualCount(value);requestId.current=null;}} description={manualDescription} onDescription={value=>{setManualDescription(value);requestId.current=null;}} depths={manualDepths} onDepths={value=>{setManualDepths(value);requestId.current=null;}} values={manualData} disabled={busy}/>}
+            {manualMode && <ManualCaptureFields width={meters} onWidth={value=>{setMeters(value);requestId.current=null;}} count={manualCount} onCount={value=>{setManualCount(value);requestId.current=null;}} description={manualDescription} onDescription={value=>{setManualDescription(value);requestId.current=null;}} depths={manualDepths} onDepths={value=>{setManualDepths(value);requestId.current=null;}} values={manualData} disabled={busy}/>}
             {!manualMode && selectedGroup?.count>1 && <label className="full">Desde qué góndola<select value={chosenInstance?.id || ''} disabled={busy} onChange={event=>{
               const first=groupPoints.find(point=>point.id===event.target.value);setInstanceId(event.target.value);
               setShelfCount(consecutiveRange(groupPoints,first,1,classification).maximum);requestId.current=null;

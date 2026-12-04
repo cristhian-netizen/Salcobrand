@@ -2,14 +2,16 @@
 import {useState} from 'react';
 import {api, fmt} from '../../lib/sb';
 import {useApi, Header, Card, Metric, Loading, Empty, ErrorBox} from '../sb/ui';
+import ManualShelfAlerts from './ManualShelfAlerts';
 import SortableTable from '../tables/SortableTable';
 
-export default function AdministrativeAlerts({go}) {
+export default function AdministrativeAlerts({go,user}) {
   const [store, setStore] = useState('');
   const {data, loading, error, reload} = useApi(()=>api('/api/alerts?'+new URLSearchParams({store})),[store]);
   return <section>
     <Header eyebrow="General" title="Alertas" subtitle="Asignación de responsables, revisiones pendientes y continuidad de las mediciones."><button type="button" disabled={loading} onClick={reload}>Actualizar</button><button type="button" onClick={()=>go('configuracion/alertas')}>Configurar plazos</button></Header>
     <div className="sb-toolbar"><label>Punto de venta<select value={store} onChange={e=>setStore(e.target.value)}><option value="">Todos los PDV activos</option>{data?.stores?.map(s=><option key={s.code} value={s.code}>{s.name} · {s.code}</option>)}</select></label></div>
+    <ManualShelfAlerts user={user} go={go} store={store}/>
     <ErrorBox error={error} onRetry={reload}/>
     {loading ? <Loading text="Consultando alertas administrativas…"/> : data && <>
       <div className="sb-metrics dashboard-three"><Metric label="PDV sin responsables completos" value={data.unassigned_stores.length}/><Metric label="Mediciones con revisión atrasada" value={data.overdue_reviews.length} hint={'Más de '+data.parameters.reviewDays+' días'}/><Metric label="PDV sin mediciones recientes" value={data.inactive_stores.length} hint={'Más de '+data.parameters.noMeasurementDays+' días'}/></div>

@@ -268,7 +268,8 @@ def list_types():
     return [_type_public(row) for row in rows]
 
 
-def save_type(values, actor, type_id=None):
+def save_type(values, actor, type_id=None, conn=None):
+    from contextlib import nullcontext
     name = _text(values.get("name", ""), "Nombre del tipo", 120, True)
     width, depths = values.get("width_cm"), values.get("depths")
     if isinstance(width, bool) or not isinstance(width, (int, float)) or not math.isfinite(width) or not 0 < width <= 1000:
@@ -276,7 +277,7 @@ def save_type(values, actor, type_id=None):
     if not isinstance(depths, list) or not 1 <= len(depths) <= 100 or any(isinstance(d, bool) or not isinstance(d, (int, float)) or not math.isfinite(d) or not 0 < d <= 1000 for d in depths):
         raise ManagementError("Indica de 1 a 100 niveles con profundidades válidas (hasta 1000 cm).")
     photo, status = _photo(values.get("photo", "")), _status(values.get("status", "Activo"))
-    with db.get_conn() as conn:
+    with (nullcontext(conn) if conn is not None else db.get_conn()) as conn:
         from catalog_service import lock_catalog
         lock_catalog(conn)
         before = _row(conn, "management_shelf_types", "id", type_id, lock=True) if type_id else None

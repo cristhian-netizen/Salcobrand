@@ -330,6 +330,8 @@ app.include_router(integrations_api.router(require_admin, require_user))
 app.include_router(reading_details_api.router(require_user, require_review, authorize_reading))
 app.include_router(dashboard_api.router(require_dashboard, require_report, store_scope))
 app.include_router(alerts_api.router(require_user, require_resolve, authorize_reading))
+import manual_shelves_api
+app.include_router(manual_shelves_api.router(require_user, require_admin))
 app.include_router(store_excel_api.router(require_admin))
 
 

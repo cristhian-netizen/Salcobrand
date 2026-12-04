@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { profileOf, scopeLabel } from '../../lib/profiles.mjs';
 import { api } from '../../lib/sb';
 import { useApi, Header, ErrorBox } from './ui';
+import ManualShelfAlerts from '../alerts/ManualShelfAlerts';
 import AdminHome from '../home/AdminHome';
 import HomeSkeleton from '../home/HomeSkeleton';
 import FieldHome from '../home/FieldHome';
@@ -35,6 +36,7 @@ function OperationalHome({ user, go }) {
       {role !== 'viewer' && <button type="button" className="action" onClick={() => go('escanear')}>Escanear góndola</button>}
       {role === 'viewer' && <button type="button" className="action" onClick={() => go('dashboards')}>Ver dashboards</button>}
     </Header>
+    <ManualShelfAlerts user={user} go={go}/>
     <ErrorBox error={error} onRetry={reload} />
     {loading && !data && <HomeSkeleton role={role} />}
     {data && (role === 'viewer'

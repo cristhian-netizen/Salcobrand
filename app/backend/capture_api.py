@@ -55,7 +55,7 @@ def existing_request(key, fingerprint):
     return job
 
 
-def submit(point_id, images, meters, user, request_id, selection=None, manual_store=None, manual_override=False, geometry=None, by_type=False, manual_reference=False, reference_plan_id=None, shelf_points=None, distribution_name=None):
+def submit(point_id, images, meters, user, request_id, selection=None, manual_store=None, manual_override=False, geometry=None, by_type=False, manual_reference=False, reference_plan_id=None, shelf_points=None, distribution_name=None, manual_input=None):
     if not re.fullmatch(r"[A-Za-z0-9_-]{16,100}", request_id or ""):
         raise HTTPException(400, "La captura necesita un identificador de solicitud válido.")
     key = hashlib.sha256((user["username"] + ":" + request_id).encode()).hexdigest()
@@ -63,6 +63,7 @@ def submit(point_id, images, meters, user, request_id, selection=None, manual_st
               "images": [(mime, hashlib.sha256(content).hexdigest()) for content, mime in images]}
     if geometry:
         values['geometry'] = geometry
+    if manual_input is not None:values['manual_input']=manual_input
     if manual_override:
         values['manual_override'] = True
     if by_type:
@@ -101,6 +102,7 @@ def submit(point_id, images, meters, user, request_id, selection=None, manual_st
                 capture_selection.validate_selection(selection or {}, conn)
                 if manual_store:
                     capture_selection.manual_store(conn, manual_store, manual_override)
+                    context.update(capture_selection.manual_details(manual_input,meters,conn))
                     if manual_reference:
                         reference = infrastructure.capture_context(point_id)
                         point = db.get_point(point_id)
@@ -139,14 +141,15 @@ def submit(point_id, images, meters, user, request_id, selection=None, manual_st
                 capture_selection.validate_named(context, distribution_name, selection or {})
                 import client_identity
                 plan_id=None
-                if client_identity.public_identity(conn)['tenant']['modules']['planograms'] and (not span or reference_plan_id):
+                capture_count=len(shelf_points) if span else context.get('shelf_count',1)
+                if client_identity.public_identity(conn)['tenant']['modules']['planograms'] and (capture_count==1 or reference_plan_id):
                     reference_type=(infrastructure.capture_context(point_id) or {}).get('type_id','') if manual_reference else context.get('type_id','')
                     if (selection or {}).get('category'):
-                        plan_id=plan_assignments.resolve(conn,point.get('store_id'),selection,reference_type,reference_plan_id,shelf_count=len(shelf_points) if span else 1)
+                        plan_id=plan_assignments.resolve(conn,point.get('store_id'),selection,reference_type,reference_plan_id,shelf_count=capture_count)
                     elif reference_plan_id:
                         raise HTTPException(409,'Selecciona la subcategoría de la referencia antes de medir.')
                     legacy_id=point.get('planogram_id')
-                    if legacy_id and (db.get_planogram(legacy_id) or {}).get('shelf_count',1)!=1:
+                    if legacy_id and (db.get_planogram(legacy_id) or {}).get('shelf_count',1)!=capture_count:
                         legacy_id=None
                     if not plan_id and legacy_id and not conn.execute('SELECT 1 FROM management_plan_scope_state WHERE plan_id=?',(legacy_id,)).fetchone():
                         catalog_service.validate_assignment(legacy_id,point.get('store_id'),point_id)
@@ -154,7 +157,7 @@ def submit(point_id, images, meters, user, request_id, selection=None, manual_st
                 plan_snapshot = db.get_planogram(plan_id) if plan_id else None
                 if plan_snapshot and plan_snapshot.get('category'):
                     context['planogramClassification']={'category':plan_snapshot['category'],'subcategories':plan_snapshot.get('subcategories',[])}
-                    if distribution_name is None and (len(plan_snapshot.get('subcategories',[]))>1 or not (selection or {}).get('category')):
+                    if distribution_name is None and manual_input is None and (len(plan_snapshot.get('subcategories',[]))>1 or not (selection or {}).get('category')):
                         context.pop('subcategory',None)
                         context.update(category=plan_snapshot['category'],subcategories=plan_snapshot.get('subcategories',[]))
                 context['capturedProfile'] = profiles.profile_of(user)
@@ -196,6 +199,7 @@ def router(require_user, require_scan, authorize_point):
 
     @api.post('/stores/{store_code}/analysis-jobs', status_code=202)
     async def manual(store_code: str, images: List[UploadFile] = File(...), linear_meters: Optional[float] = Form(None),
+                     manual_count: Optional[int] = Form(None,ge=1,le=30), manual_type_id: Optional[str] = Form(None,max_length=150), manual_description: Optional[str] = Form(None,max_length=1000),
                      manual_override: bool = Form(False), reference_point_id: str = Form(''), levels: Optional[int] = Form(None), depths: Optional[List[float]] = Form(None),
                      category: str = Form(''), subcategory: str = Form(''), subcategories: Optional[List[str]] = Form(None), reference_plan_id: Optional[str] = Form(None),
                      request_id: str = Header(alias='Idempotency-Key'), user=Depends(require_scan)):
@@ -208,6 +212,10 @@ def router(require_user, require_scan, authorize_point):
             raise HTTPException(400, 'El ancho debe ser mayor a cero y hasta 30 metros.')
         values = capture_selection.selection(category, subcategory, subcategories)
         dimensions = capture_selection.geometry(levels, depths)
+        manual_input=None if all(item is None for item in (manual_count,manual_type_id,manual_description)) else {'count':manual_count if manual_count is not None else 1,'type_id':manual_type_id or '', 'description':manual_description or ''}
+        capture_selection.manual_details(manual_input,linear_meters)
+        if reference_point_id and manual_input and manual_input['count']>1:
+            raise HTTPException(400,'Una captura manual múltiple debe registrarse como un tramo, no como una góndola individual.')
         try:
             loaded = await core.read_image_uploads(images, max_bytes_each=25*1024*1024, max_bytes_total=100*1024*1024)
         except ValueError as exc:
@@ -218,12 +226,15 @@ def router(require_user, require_scan, authorize_point):
             authorize_point(reference_point_id, user)
             reference = await run_in_threadpool(infrastructure.capture_context, reference_point_id)
             point = db.get_point(reference_point_id)
+            if manual_input and manual_input.get('type_id') and manual_input['type_id']!=(reference or {}).get('type_id'):
+                raise HTTPException(409,'El tipo manual no coincide con la referencia precargada seleccionada.')
             if not reference or point.get('store_id') != store_code:
                 raise HTTPException(403, 'La referencia no pertenece al PDV seleccionado.')
             point_id = reference_point_id
         else:
-            point_id = await run_in_threadpool(capture_selection.manual_point, store_code, user, values, manual_override)
-        return await run_in_threadpool(submit, point_id, loaded, linear_meters, user, request_id, values, store_code, manual_override, dimensions, False, bool(reference_point_id), reference_plan_id)
+            identity_values={**values,'manual_input':manual_input,'geometry':dimensions,'linear_meters':linear_meters} if manual_input is not None else values
+            point_id = await run_in_threadpool(capture_selection.manual_point, store_code, user, identity_values, manual_override)
+        return await run_in_threadpool(submit, point_id, loaded, linear_meters, user, request_id, values, store_code, manual_override, dimensions, False, bool(reference_point_id), reference_plan_id, None, None, manual_input)
 
     @api.get("/capture/status")
     def status(user=Depends(require_user)):

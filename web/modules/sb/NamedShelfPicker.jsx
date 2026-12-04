@@ -1,12 +1,13 @@
 'use client';
-import {chooseName,UNCLASSIFIED} from './named-shelves.mjs';
+import {chooseName,UNCLASSIFIED,OTHER_NAME} from './named-shelves.mjs';
 
 export default function NamedShelfPicker({groups,value,resolution,onChange,disabled=false}) {
   const {names,matches,categories,category,subcategories,subcategory,filtered,group}=resolution;
   return <>
-    <label className="full">Nombre de góndola en este PDV<select value={value.name} disabled={disabled || !names.length} onChange={event=>onChange(chooseName(groups,event.target.value))}>
+    <label className="full">Nombre de góndola en este PDV<select value={value.name} disabled={disabled} onChange={event=>onChange(chooseName(groups,event.target.value))}>
       <option value="">{names.length ? 'Selecciona una góndola del PDV' : 'Sin góndolas con nombre configuradas'}</option>
       {names.map(name=><option key={name.key} value={name.key}>{name.label}</option>)}
+      <option value={OTHER_NAME}>Otra</option>
     </select></label>
     {!names.length && <p className="sb-hint full">El administrador puede configurar los nombres y sus datos asociados en Puntos de venta.</p>}
     {matches.length>1 && <>

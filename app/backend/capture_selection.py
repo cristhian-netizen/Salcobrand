@@ -74,7 +74,7 @@ def options(user):
         for row in rows:
             if scope is None or row['store_code'] in scope:
                 types.append(infrastructure._type_public(row))
-    return {'categories': settings_service.read()['state']['catalog']['categories'], 'manual_stores':manual, 'types':types,'shared_plan_assignments':True}
+    return {'categories': settings_service.read()['state']['catalog']['categories'], 'manual_stores':manual, 'types':types,'manual_types':[s for s in infrastructure.list_types() if s['status']=='Activo'],'shared_plan_assignments':True}
 
 
 def manual_point(code, user, values, allow_assigned=False):
@@ -89,7 +89,8 @@ def manual_point(code, user, values, allow_assigned=False):
             return point_id
         store = manual_store(conn, code, allow_assigned)
         validate_selection(values, conn)
-        db.create_point(point_id, store['name'] + ' · Captura con ancho manual', store_id=code, gondola_id='Captura manual', conn=conn)
+        description=(values.get('manual_input') or {}).get('description') or 'Captura con ancho manual'
+        db.create_point(point_id, store['name'] + ' · ' + description[:120], store_id=code, gondola_id='Captura manual', conn=conn)
     return point_id
 
 
@@ -135,3 +136,27 @@ def validate_named(context, name, values):
             if configured['category']!=values.get('category') or set(configured['subcategories'])!=set(selected):
                 raise ManagementError('La categoría y subcategorías deben corresponder a la góndola seleccionada.',409)
     context['distribution_name']=name
+
+
+def manual_details(values,meters,conn=None):
+    if values is None:
+        return {}
+    if conn is None:
+        with db.get_conn() as opened:
+            return manual_details(values,meters,opened)
+    from infrastructure import _text, _type_public
+    count=values.get('count',1)
+    if type(count) is not int or not 1<=count<=30:
+        raise ManagementError('Indica entre 1 y 30 góndolas consecutivas.')
+    description=_text(values.get('description') or '', 'Qué estás escaneando',1000,True)
+    type_id=_text(values.get('type_id') or '', 'Tipo de góndola',150)
+    snapshot=None
+    if type_id:
+        shelf=_row(conn,'management_shelf_types','id',type_id)
+        if shelf['deleted'] or shelf['status']!='Activo':
+            raise ManagementError('El tipo de góndola ya no está disponible. Actualiza la selección.',409)
+        public=_type_public(shelf)
+        snapshot={key:public[key] for key in ('id','name','width_cm','height_cm','kind','depths','levels','version')}
+    return {'shelf_count':count,'manual_description':description,'label':description,
+            'manual_type':snapshot,'type_id':type_id,'type_name':snapshot['name'] if snapshot else '',
+            'manual_width_per_shelf_cm':meters*100/count if meters is not None else None}

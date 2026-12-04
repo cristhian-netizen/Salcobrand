@@ -1,5 +1,6 @@
 import {distributions} from '../management/shelf-distributions.mjs';
 
+export const OTHER_NAME='__otra__';
 export const UNCLASSIFIED='__sin_clasificacion__';
 export const EMPTY_CHOICE={name:'',category:'',subcategory:'',group:''};
 export const nameKey=value=>String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es').trim().replace(/\s+/g,' ');

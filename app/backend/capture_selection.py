@@ -116,3 +116,22 @@ def reference_plans(user, store, category='', subcategories=(), plan_id=None, ty
             result.append({'id':row['id'],'name':row['name'],'subcategories':meta.get('subcategories',[]),'has_reference':bool(meta.get('photo') or meta.get('document')),'position_count':position_count,'shelf_count':meta.get('shelf_count',1)})
         if plan_id:raise ManagementError('El planograma no está disponible en este PDV y tipo de góndola.',404)
         return sorted(result,key=lambda r:r['name'].casefold())
+
+
+def validate_named(context, name, values):
+    if name is None:
+        return
+    from infrastructure import _text
+    name=_text(name,'Nombre de góndola en este PDV',120,True)
+    members=context.get('members') or [context]
+    if len({member.get('type_id') for member in members})>1:
+        raise ManagementError('Selecciona una única distribución del nombre de góndola.',409)
+    for member in members:
+        if member.get('label')!=name:
+            raise ManagementError('El nombre de la góndola o su distribución cambió. Actualiza y vuelve a seleccionarlo.',409)
+        configured=member.get('product_classification') or {}
+        if configured.get('category') and configured.get('subcategories'):
+            selected=values.get('subcategories') or ([values['subcategory']] if values.get('subcategory') else [])
+            if configured['category']!=values.get('category') or set(configured['subcategories'])!=set(selected):
+                raise ManagementError('La categoría y subcategorías deben corresponder a la góndola seleccionada.',409)
+    context['distribution_name']=name

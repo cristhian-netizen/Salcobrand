@@ -8,7 +8,9 @@ import {orderRegions} from "../../lib/locations.mjs";
 import { useApi, Header, Card, ErrorBox, Loading } from "./ui";
 import ReadingView from "./ReadingView";
 import CapturePlanograms from "./CapturePlanograms";
-import {consecutiveRange,locationKey} from './consecutive-shelves.mjs';
+import {consecutiveRange} from './consecutive-shelves.mjs';
+import NamedShelfPicker from './NamedShelfPicker';
+import {namedGroups,resolveNamed,choiceForGroup,EMPTY_CHOICE} from './named-shelves.mjs';
 import CategorySelection from "../catalog/CategorySelection";
 import {enabled} from '../identity/identity.mjs';
 import {byLocationName, captureStores, filterCaptureStores, pointStoreCode, regionFor, capturePointForType} from './scan-locations.mjs';
@@ -99,7 +101,9 @@ export default function Scan({ user, rest, go, notify }) {
   const [classification, setClassification] = useState({category: '', subcategories: []});
   const [shelfType, setShelfType] = useState('');
   const [instanceId, setInstanceId] = useState(rest[0] || '');
-  const [shelfLocation,setShelfLocation]=useState('');
+  const [namedChoice,setNamedChoice]=useState(EMPTY_CHOICE);
+  const linkedChoice=useRef('');
+  const linkedStart=useRef('');
   const [shelfCount,setShelfCount]=useState(1);
   const [manualOverride, setManualOverride] = useState(false);
   const [manualDepths, setManualDepths] = useState(['']);
@@ -137,17 +141,19 @@ export default function Scan({ user, rest, go, notify }) {
   const hasAssigned = !points.data?.captureOptions.manual_stores.includes(selectedStore);
   const manualMode = !hasAssigned || manualOverride;
   const instances = storePoints.filter(point => types.some(type => type.id===point.infrastructure?.type_id)).sort((a,b) => byLocationName({name:a.infrastructure.label || a.name},{name:b.infrastructure.label || b.name}));
-  const locations=[...new Map(instances.filter(p=>p.infrastructure.location).map(p=>[locationKey(p.infrastructure.location),p.infrastructure.location])).values()].sort((a,b)=>a.localeCompare(b,'es'));
-  const visibleInstances=instances.filter(p=>!shelfLocation || locationKey(p.infrastructure.location)===locationKey(shelfLocation));
-  const chosenInstance = instances.find(point => point.id===instanceId);
-  const range = consecutiveRange(storePoints,chosenInstance,shelfCount,classification);
+  const groups=useMemo(()=>namedGroups(instances),[points.data,selectedStore,visibleStores]);
+  const named=resolveNamed(groups,namedChoice);
+  const selectedGroup=named.group;
+  const groupPoints=selectedGroup?.points || [];
+  const chosenInstance=groupPoints.find(point=>point.id===instanceId);
+  const range=consecutiveRange(groupPoints,chosenInstance,shelfCount,classification);
   const selectedType = chosenInstance?.infrastructure.type_id || shelfType;
   const selectedShelf = types.find(type => type.id === selectedType);
   const resolution = capturePointForType(storePoints, selectedType, classification, enabled(user, 'planograms')&&!points.data?.captureOptions.shared_plan_assignments);
   const selected = manualMode ? null : chosenInstance || null;
   const categories = points.data?.captureOptions.categories || {};
   const referencePoint = selected || (manualOverride ? chosenInstance || resolution.point : null);
-  const planClassification = enabled(user, 'planograms')&&!points.data?.captureOptions.shared_plan_assignments ? referencePoint?.planogram_classification : null;
+  const planClassification = !selectedGroup?.classification.category && enabled(user, 'planograms')&&!points.data?.captureOptions.shared_plan_assignments ? referencePoint?.planogram_classification : null;
   const captureClassification = planClassification?.category ? planClassification : classification;
   const subcategories = categories[classification.category] || [];
   const classificationReady = (!Object.keys(categories).length || classification.category)
@@ -157,11 +163,27 @@ export default function Scan({ user, rest, go, notify }) {
   const captureReady = !range.error && classificationReady && (manualMode ? selectedStore && manualReady : selected && selectedShelf) && !reference.loading && !reference.error;
   const communes = [...(regionFor(regions, location.region)?.communes || [])].sort(byLocationName);
 
+  useEffect(()=>{
+    if (!selectedGroup || busy || result) return;
+    const first=selectedGroup.points.find(point=>point.id===linkedStart.current) || selectedGroup.points[0];
+    linkedStart.current='';
+    const value={category:selectedGroup.classification.category || '',subcategories:selectedGroup.classification.subcategories || []};
+    const capacity=consecutiveRange(selectedGroup.points,first,1,value).maximum;
+    setClassification(value);setInstanceId(first.id);setShelfType(first.infrastructure.type_id);
+    setShelfCount(manualMode ? 1 : Math.min(selectedGroup.count,capacity));setMeters('');requestId.current=null;
+  },[selectedGroup,namedChoice]);
+
+  useEffect(()=>{
+    if (!rest[0] || linkedChoice.current===rest[0] || busy || result) return;
+    const group=groups.find(item=>item.members.includes(rest[0]));
+    if (group) {linkedChoice.current=rest[0];linkedStart.current=rest[0];setNamedChoice(choiceForGroup(group));}
+  },[groups,rest[0],busy,result]);
+
   useEffect(() => {
     if (!points.data || busy || result || job?.status === 'done') return;
     const preferredStore = storeCode || (currentPoint && pointStoreCode(currentPoint));
     const nextStore = visibleStores.find(store => store.code === preferredStore)?.code || visibleStores[0]?.code || '';
-    if (nextStore !== storeCode) { setStoreCode(nextStore); setShelfType(''); setInstanceId(''); setShelfLocation(''); setShelfCount(1); setMeters(''); setManualOverride(false); setManualDepths(['']); }
+    if (nextStore !== storeCode) { setStoreCode(nextStore); setShelfType(''); setInstanceId(''); setNamedChoice(EMPTY_CHOICE); setClassification({category:'',subcategories:[]}); setShelfCount(1); setMeters(''); setManualOverride(false); setManualDepths(['']); }
     const storePoints = list.filter(point => pointStoreCode(point) === nextStore);
     if (pointId && !storePoints.some(point => point.id === pointId)) {
       setPointId('');
@@ -353,7 +375,7 @@ export default function Scan({ user, rest, go, notify }) {
       if (manualOverride && referencePoint) form.append('reference_point_id', referencePoint.id);
       form.append('levels', String(manualDepths.length));
       manualDepths.forEach(depth => form.append('depths', String(Number(depth))));
-    } else {form.append('by_type', 'true');if(shelfCount>1)range.members.forEach(point=>form.append('shelf_point_ids',point.id));}
+    } else {form.append('by_type', 'true');form.append('distribution_name',selectedGroup.label);if(shelfCount>1)range.members.forEach(point=>form.append('shelf_point_ids',point.id));}
     if (captureClassification.category) form.append('category', captureClassification.category);
     for (const subcategory of captureClassification.subcategories) form.append('subcategories', subcategory);
     const referenceParams=new URLSearchParams({store:selectedStore,category:classification.category,type_id:selectedType||'',shelf_count:String(manualMode?1:shelfCount)});
@@ -499,7 +521,7 @@ export default function Scan({ user, rest, go, notify }) {
               Región
               <select value={location.region} disabled={busy} onChange={event => {
                 setLocation({...location, region: event.target.value, commune: ''});
-                setStoreCode(''); setShelfType(''); setInstanceId(''); setShelfLocation(''); setShelfCount(1); setMeters(''); setManualOverride(false); setManualDepths(['']); setPointId(''); requestId.current = null;
+                setStoreCode(''); setShelfType(''); setInstanceId(''); setNamedChoice(EMPTY_CHOICE); setClassification({category:'',subcategories:[]}); setShelfCount(1); setMeters(''); setManualOverride(false); setManualDepths(['']); setPointId(''); requestId.current = null;
               }}>
                 <option value="">Todas las regiones</option>
                 {orderRegions(regions).map(region => <option key={region.code} value={region.name}>{region.name}</option>)}
@@ -509,7 +531,7 @@ export default function Scan({ user, rest, go, notify }) {
               Comuna
               <select value={location.commune} disabled={busy || !location.region} aria-describedby="scan-commune-note" onChange={event => {
                 setLocation({...location, commune: event.target.value});
-                setStoreCode(''); setShelfType(''); setInstanceId(''); setShelfLocation(''); setShelfCount(1); setMeters(''); setManualOverride(false); setManualDepths(['']); setPointId(''); requestId.current = null;
+                setStoreCode(''); setShelfType(''); setInstanceId(''); setNamedChoice(EMPTY_CHOICE); setClassification({category:'',subcategories:[]}); setShelfCount(1); setMeters(''); setManualOverride(false); setManualDepths(['']); setPointId(''); requestId.current = null;
               }}>
                 <option value="">{location.region ? 'Todas las comunas' : 'Selecciona primero una región'}</option>
                 {communes.map(commune => <option key={commune.code} value={commune.name}>{commune.name}</option>)}
@@ -527,7 +549,7 @@ export default function Scan({ user, rest, go, notify }) {
             <label>
               Punto de venta
               <select value={selectedStore} disabled={busy || !visibleStores.length} aria-describedby="scan-pdv-note" onChange={event => {
-                setStoreCode(event.target.value); setShelfType(''); setInstanceId(''); setShelfLocation(''); setShelfCount(1); setMeters(''); setManualOverride(false); setManualDepths(['']); setPointId(''); requestId.current = null;
+                setStoreCode(event.target.value); setShelfType(''); setInstanceId(''); setNamedChoice(EMPTY_CHOICE); setClassification({category:'',subcategories:[]}); setShelfCount(1); setMeters(''); setManualOverride(false); setManualDepths(['']); setPointId(''); requestId.current = null;
               }}>
                 {!visibleStores.length && <option value="">Sin PDV con esos filtros</option>}
                 {visibleStores.map(store => <option key={store.code} value={store.code}>{store.name} ({store.code}) · {store.commune || 'Comuna sin dato'}</option>)}
@@ -536,28 +558,28 @@ export default function Scan({ user, rest, go, notify }) {
             <p id="scan-pdv-note" className="sb-hint full" role="status">
               {visibleStores.length ? `${visibleStores.length} PDV ${visibleStores.length === 1 ? 'activo disponible' : 'activos disponibles'} para tu cuenta con estos filtros.` : stores.length ? 'No hay PDV activos que coincidan. Limpia región, comuna o búsqueda para ampliar los resultados.' : 'Tu cuenta no tiene PDV activos disponibles. Revisa su asignación en Personas y roles.'}
             </p>
-            <CategorySelection categories={categories} value={classification} disabled={busy} onChange={value => {
-              setClassification(value); setShelfCount(1); requestId.current = null;
-            }}/>
-            {enabled(user,'planograms') && <CapturePlanograms store={selectedStore} classification={classification} shelfCount={manualMode?1:shelfCount} typeId={selectedType||''} onReference={setReference} preferredPlan={referencePoint?.planogram_id}/>}
-            {planClassification?.category && <p className="sb-hint full">La comparación del tipo seleccionado utiliza el planograma completo.</p>}
-            <label className="full">Ubicación / conjunto<select value={shelfLocation} disabled={busy || manualMode || !locations.length} onChange={event=>{setShelfLocation(event.target.value);setInstanceId('');setShelfCount(1);setPointId('');requestId.current=null;}}><option value="">Todas las ubicaciones</option>{locations.map(location=><option key={location}>{location}</option>)}</select></label>
-            <div className="full scan-type-picker">
-              <label>Desde qué góndola<select value={chosenInstance?.id || ''} disabled={busy || !selectedStore || manualMode || !instances.length} onChange={event => {
-                const next = instances.find(point => point.id===event.target.value);
-                if (!points.data?.captureOptions.shared_plan_assignments && !classification.category && next?.planogram_classification?.category) setClassification(next.planogram_classification);
-                setInstanceId(event.target.value); setShelfLocation(next?.infrastructure.location || ''); setShelfCount(1); setShelfType(next?.infrastructure.type_id || ''); setPointId(''); setMeters(''); requestId.current = null;
-              }}>
-                <option value="">{hasAssigned ? 'Selecciona una góndola del PDV' : 'Sin tipos asociados a este PDV'}</option>
-                {visibleInstances.map(point => <option key={point.id} value={point.id}>{(point.infrastructure.location_position ? `Posición ${point.infrastructure.location_position} · ` : '')+(point.infrastructure.label ? `${point.infrastructure.label} · ${point.infrastructure.type_name}` : `${point.infrastructure.type_name} · Góndola ${point.infrastructure.number}`)}</option>)}
-              </select></label>
-              <button type="button" disabled={busy || !selectedStore || !hasAssigned} aria-pressed={manualOverride} onClick={() => {
-                setClassification(captureClassification); setShelfCount(1); setManualOverride(value => !value); setMeters(''); setManualDepths(['']); setPointId(''); requestId.current = null;
-              }}>{manualOverride ? 'Usar tipo precargado' : 'Ingresar medidas manualmente'}</button>
-            </div>
+            <NamedShelfPicker groups={groups} value={namedChoice} resolution={named} disabled={busy || !selectedStore || manualMode} onChange={value=>{setNamedChoice(value);setInstanceId('');setShelfType('');setShelfCount(1);setClassification({category:'',subcategories:[]});requestId.current=null;}}/>
+            {selectedGroup && <div className="full scan-named-metadata">
+              <label>Tipo de góndola<input readOnly value={selectedGroup.points[0].infrastructure.type_name}/></label>
+              <label>Ubicación / conjunto<input readOnly value={selectedGroup.location || 'Sin ubicación configurada'}/></label>
+              <label>Góndolas consecutivas configuradas<input readOnly value={selectedGroup.count}/></label>
+              <label>Categoría<input readOnly value={selectedGroup.classification.category || 'Sin clasificación configurada'}/></label>
+              <label className="full">Subcategorías<input readOnly value={selectedGroup.classification.subcategories?.join(', ') || 'Sin subcategorías configuradas'}/></label>
+            </div>}
+            {((manualMode && !selectedGroup) || (selectedGroup && (!selectedGroup.classification.category || (!selectedGroup.classification.subcategories?.length && (categories[selectedGroup.classification.category] || []).length)))) && <CategorySelection categories={categories} value={classification} disabled={busy} onChange={value=>{setClassification(value);setShelfCount(1);requestId.current=null;}}/>}
+            <div className="full sb-actions"><button type="button" disabled={busy || !selectedStore || !hasAssigned} aria-pressed={manualOverride} onClick={()=>{
+              const capacity=selectedGroup ? consecutiveRange(groupPoints,groupPoints[0],1,selectedGroup.classification).maximum : 1;
+              if(manualOverride && selectedGroup){setInstanceId(groupPoints[0].id);setClassification({category:selectedGroup.classification.category || '',subcategories:selectedGroup.classification.subcategories || []});}
+              setManualOverride(value=>!value);setShelfCount(manualOverride ? Math.min(selectedGroup?.count || 1,capacity) : 1);setMeters('');setManualDepths(['']);requestId.current=null;
+            }}>{manualOverride ? 'Usar góndola configurada' : 'Ingresar medidas manualmente'}</button></div>
+            {!manualMode && selectedGroup?.count>1 && <label className="full">Desde qué góndola<select value={chosenInstance?.id || ''} disabled={busy} onChange={event=>{
+              const first=groupPoints.find(point=>point.id===event.target.value);setInstanceId(event.target.value);
+              setShelfCount(consecutiveRange(groupPoints,first,1,classification).maximum);requestId.current=null;
+            }}>{groupPoints.map(point=><option key={point.id} value={point.id}>Posición {point.infrastructure.location_position} · {point.infrastructure.label} · {point.infrastructure.type_name}</option>)}</select></label>}
+            {enabled(user,'planograms') && (selectedGroup || manualMode) && <CapturePlanograms store={selectedStore} classification={captureClassification} shelfCount={manualMode?1:shelfCount} typeId={selectedType||''} onReference={setReference} preferredPlan={referencePoint?.planogram_id}/>}
             {!manualMode && <>
-              <label>Cantidad de góndolas consecutivas<select value={shelfCount} disabled={busy || !chosenInstance || range.maximum<2} onChange={event=>{setShelfCount(Number(event.target.value));requestId.current=null;}}>{Array.from({length:Math.max(range.maximum,shelfCount)},(_,i)=><option key={i+1} value={i+1}>{i+1} {i ? 'góndolas' : 'góndola'}</option>)}</select></label>
-              <p className="sb-hint">{chosenInstance?.infrastructure.location ? `Disponibles desde esta posición: ${range.maximum}. Se incluyen solo posiciones consecutivas con las subcategorías seleccionadas y niveles y profundidades compatibles.` : 'Esta góndola se puede escanear individualmente. El administrador puede configurar su ubicación y posición en Puntos de venta para agruparla.'}</p>
+              <label>Cantidad de góndolas consecutivas<select value={shelfCount} disabled={busy || !selectedGroup || !chosenInstance || range.maximum<2} onChange={event=>{setShelfCount(Number(event.target.value));requestId.current=null;}}>{Array.from({length:Math.max(range.maximum,shelfCount)},(_,i)=><option key={i+1} value={i+1}>{i+1} {i ? 'góndolas' : 'góndola'}</option>)}</select></label>
+              <p className="sb-hint">{chosenInstance?.infrastructure.location ? `Disponibles desde esta posición: ${range.maximum}. Se incluyen solo posiciones consecutivas con las subcategorías seleccionadas y niveles y profundidades compatibles.` : selectedGroup ? 'Esta distribución tiene una góndola disponible para el escaneo individual.' : 'Selecciona primero el nombre de la góndola para cargar su información asociada.'}</p>
               {range.error && <p className="message full" role="alert">{range.error}</p>}
               {shelfCount>1 && <section className="full scan-span-summary"><strong>{chosenInstance?.infrastructure.location} · {shelfCount} góndolas · Ancho total {range.widthCm/100} m</strong><ol>{range.members.map(point=><li key={point.id}>Posición {point.infrastructure.location_position}: {point.infrastructure.label || point.infrastructure.type_name} · {point.infrastructure.width_cm} cm</li>)}</ol><p className="sb-hint">Carga las fotos del tramo completo, de izquierda a derecha, evitando contar dos veces las mismas caras. Hasta 6 fotos en total.</p></section>}
             </>}

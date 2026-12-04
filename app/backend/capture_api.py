@@ -55,7 +55,7 @@ def existing_request(key, fingerprint):
     return job
 
 
-def submit(point_id, images, meters, user, request_id, selection=None, manual_store=None, manual_override=False, geometry=None, by_type=False, manual_reference=False, reference_plan_id=None, shelf_points=None):
+def submit(point_id, images, meters, user, request_id, selection=None, manual_store=None, manual_override=False, geometry=None, by_type=False, manual_reference=False, reference_plan_id=None, shelf_points=None, distribution_name=None):
     if not re.fullmatch(r"[A-Za-z0-9_-]{16,100}", request_id or ""):
         raise HTTPException(400, "La captura necesita un identificador de solicitud válido.")
     key = hashlib.sha256((user["username"] + ":" + request_id).encode()).hexdigest()
@@ -70,6 +70,7 @@ def submit(point_id, images, meters, user, request_id, selection=None, manual_st
     if selection:
         values['selection'] = selection
     if shelf_points:values['shelf_points']=shelf_points
+    if distribution_name is not None:values['distribution_name']=distribution_name
     if reference_plan_id:values['reference_plan_id']=reference_plan_id
     fingerprint = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
     prior = existing_request(key, fingerprint)
@@ -135,6 +136,7 @@ def submit(point_id, images, meters, user, request_id, selection=None, manual_st
                     point = {'store_id':span_store, 'planogram_id':None}
                 else:
                     point = db.get_point(point_id)
+                capture_selection.validate_named(context, distribution_name, selection or {})
                 import client_identity
                 plan_id=None
                 if client_identity.public_identity(conn)['tenant']['modules']['planograms'] and (not span or reference_plan_id):
@@ -152,7 +154,7 @@ def submit(point_id, images, meters, user, request_id, selection=None, manual_st
                 plan_snapshot = db.get_planogram(plan_id) if plan_id else None
                 if plan_snapshot and plan_snapshot.get('category'):
                     context['planogramClassification']={'category':plan_snapshot['category'],'subcategories':plan_snapshot.get('subcategories',[])}
-                    if len(plan_snapshot.get('subcategories',[]))>1 or not (selection or {}).get('category'):
+                    if distribution_name is None and (len(plan_snapshot.get('subcategories',[]))>1 or not (selection or {}).get('category')):
                         context.pop('subcategory',None)
                         context.update(category=plan_snapshot['category'],subcategories=plan_snapshot.get('subcategories',[]))
                 context['capturedProfile'] = profiles.profile_of(user)
@@ -230,7 +232,7 @@ def router(require_user, require_scan, authorize_point):
                 "detail": health.get("engine_error"), "max_photos": core.MAX_IMAGES}
 
     @api.post("/points/{point_id}/analysis-jobs", status_code=202)
-    async def create(point_id: str, images: List[UploadFile] = File(...), shelf_point_ids: Optional[List[str]] = Form(None), linear_meters: Optional[float] = Form(None), by_type: bool = Form(False),
+    async def create(point_id: str, images: List[UploadFile] = File(...), distribution_name: Optional[str] = Form(None,max_length=120), shelf_point_ids: Optional[List[str]] = Form(None), linear_meters: Optional[float] = Form(None), by_type: bool = Form(False),
                      category: str = Form(''), subcategory: str = Form(''), subcategories: Optional[List[str]] = Form(None), reference_plan_id: Optional[str] = Form(None),
                      request_id: str = Header(alias="Idempotency-Key"), user=Depends(require_scan)):
         authorize_point(point_id, user)
@@ -242,7 +244,7 @@ def router(require_user, require_scan, authorize_point):
             loaded = await core.read_image_uploads(images, max_bytes_each=25*1024*1024, max_bytes_total=100*1024*1024)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-        return await run_in_threadpool(submit, point_id, loaded, linear_meters, user, request_id, capture_selection.selection(category, subcategory, subcategories), None, False, None, by_type, False, reference_plan_id, shelf_point_ids)
+        return await run_in_threadpool(submit, point_id, loaded, linear_meters, user, request_id, capture_selection.selection(category, subcategory, subcategories), None, False, None, by_type, False, reference_plan_id, shelf_point_ids, distribution_name)
 
     @api.get("/analysis-jobs")
     def active(user=Depends(require_user)):

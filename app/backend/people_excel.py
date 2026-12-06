@@ -126,4 +126,5 @@ def transfer(content, actor, commit=False, version=None):
             for record in records:
                 service.save(record['data'], actor, record['id'], record['version'], conn=conn)
         return {'version':token,'creates':creates,'updates':len(records)-creates,'errors':errors,'committed':commit,
-                'sample':[{**record['data'],'action':'Actualizar' if record['id'] else 'Crear ficha'} for record in records[:20]]}
+                'columns':list(zip(FIELDS,COLUMNS))+[('action','Acción')],
+                'sample':[{**record['data'],'storeCode':', '.join(record['data']['storeCodes']),'action':'Actualizar' if record['id'] else 'Crear ficha'} for record in records[:20]]}

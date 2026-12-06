@@ -44,7 +44,7 @@ function Editor({bulk,onSaved}) {
       {busy && <Loading text="Procesando clasificación…"/>}
       {preview && <>
         <p>{preview.catalog_rows} filas de catálogo · {preview.products_updated} asignaciones de productos.</p><ErrorBox error={preview.error}/>
-        <div className="sb-table"><SortableTable><thead><tr><th>Hoja</th><th>Fila</th><th>SKU</th><th>Categoría</th><th>Subcategoría</th><th>Resultado</th></tr></thead><tbody>{preview.rows.map(row=><tr key={row.sheet+row.row}><td>{row.sheet}</td><td>{row.row}</td><td>{row.sku||'—'}</td><td>{row.category}</td><td>{row.subcategory}</td><td>{row.error||'Validado'}</td></tr>)}</tbody></SortableTable></div>
+        {['Catalogo','Asignaciones'].map(sheet=>{const rows=preview.rows.filter(row=>row.sheet===sheet);return rows.length>0 && <div key={sheet}><h3>{sheet}</h3><div className="sb-table"><SortableTable><thead><tr><th>Fila</th>{sheet==='Asignaciones'?<th>SKU</th>:<th>Submarca</th>}<th>Categoría</th><th>Subcategoría</th><th>{sheet==='Asignaciones'?'Submarca':'Marca propia'}</th><th>Resultado</th></tr></thead><tbody>{rows.map(row=><tr key={row.row}><td>{row.row}</td><td>{sheet==='Asignaciones'?row.sku:row.subBrand}</td><td>{row.category}</td><td>{row.subcategory}</td><td>{sheet==='Asignaciones'?row.subBrand:row.ownBrand || 'No'}</td><td>{row.error||'Validado'}</td></tr>)}</tbody></SortableTable></div></div>;})}
         <button type="button" className="action" disabled={busy||preview.has_errors} onClick={()=>transfer(file,true)}>Confirmar carga de clasificación</button>
       </>}
     </> : options.loading ? <Loading/> : classification && <form onSubmit={manual}><fieldset className="settings-fields sb-form" disabled={busy}>

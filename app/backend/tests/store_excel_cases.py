@@ -37,7 +37,7 @@ class StoreExcelCases:
                 self.assertEqual(self.client(role).get('/api/admin/store-transfer/' + path).status_code, expected)
             self.assertEqual(self.transfer_excel(content, role=role).status_code, expected)
         admin = self.client('admin')
-        for template, sheets in [(True, ['PDV']), (False, ['PDV', 'Gondolas'])]:
+        for template, sheets in [(True, ['PDV']), (False, ['PDV', 'Gondolas', 'Distribuciones'])]:
             response = admin.get('/api/admin/store-transfer/workbook.xlsx', params={'template': str(template).lower()})
             self.assertEqual(response.status_code, 200, response.text[:100])
             book = load_workbook(io.BytesIO(response.content))

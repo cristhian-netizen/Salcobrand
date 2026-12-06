@@ -188,50 +188,8 @@ def xlsx_bytes(rows):
 
 
 def reading_xlsx_bytes(reading, row):
-    book = load_workbook(io.BytesIO(xlsx_bytes([row])))
-    context = reading.get('infrastructure') or {}
-    comparison = reading.get('compliance') or {}
-    summary = book.active
-    summary.title = 'Medición'
-    capture = book.create_sheet('Captura')
-    capture.append(['Campo', 'Valor'])
-    for label, value in [('Categoría de captura', context.get('category', '')),
-                         ('Subcategorías de captura', ', '.join(context.get('subcategories', [])) or context.get('subcategory', '')),
-                         ('Ancho metro-góndola (m)', reading.get('linear_meters')),
-                         ('Planograma', comparison.get('planogram_name', 'Sin planograma')),
-                         ('Coincidencia (%)', comparison.get('compliance_pct'))]:
-        capture.append([label, value])
-    products = book.create_sheet('Productos detectados')
-    products.append(['Producto', 'Marca', 'Categoría detectada', 'Nivel', 'Posición', 'Caras', 'Estado', 'Confianza (%)'])
-    for product in reading.get('products', []):
-        confidence = product.get('confidence')
-        products.append([product.get('product'), product.get('brand'), product.get('category'), product.get('shelf_level'),
-                         product.get('position_index'), product.get('facings'), product.get('planogram_status') or product.get('match_status'),
-                         round(confidence * 100, 2) if isinstance(confidence, (float, int)) else None])
-    if comparison:
-        plan = book.create_sheet('Comparación planograma')
-        plan.append(['Producto esperado', 'Nivel', 'Posición', 'Caras esperadas', 'Caras detectadas', 'Estado'])
-        for item in comparison.get('items', []):
-            plan.append([item.get('title'), item.get('band'), item.get('position_in_section'), item.get('expected_facings'),
-                         item.get('detected_facings'), item.get('status')])
-    for sheet in book:
-        for cells in sheet:
-            for cell in cells:
-                cell.alignment = Alignment(wrap_text=True, vertical='top')
-                if isinstance(cell.value, str):
-                    cell.data_type = 's'
-        if sheet is summary:
-            continue
-        for cell in sheet[1]:
-            cell.font = Font(bold=True, color='FFFFFF')
-            cell.fill = PatternFill('solid', fgColor='143445')
-        for index in range(1, sheet.max_column + 1):
-            sheet.column_dimensions[get_column_letter(index)].width = 52 if index == 1 or sheet is capture else 23
-        sheet.freeze_panes = 'A2'
-        sheet.auto_filter.ref = sheet.dimensions
-    output = io.BytesIO()
-    book.save(output)
-    return output.getvalue()
+    from reading_workbook import build
+    return build(reading,row)
 
 
 def sorted_rows(rows, sort='', direction='asc'):

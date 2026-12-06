@@ -57,11 +57,12 @@ def workbook_bytes(template=False, search="", region="", commune="", status="", 
             relations.append(REL_COLUMNS)
             for row in conn.execute('SELECT a.store_code,t.name,a.quantity FROM management_assignments a '
                                     'JOIN management_shelf_types t ON t.id=a.type_id '
-                                    'JOIN management_stores s ON s.code=a.store_code WHERE s.deleted=0 '
+                                    'JOIN management_stores s ON s.code=a.store_code WHERE s.deleted=0 AND a.quantity>0 AND t.deleted=0 '
                                     'ORDER BY a.store_code,t.name').fetchall():
                 if row['store_code'] in {s['code'] for s in stores}:
                     append_text_row(relations, [row['store_code'],row['name'],row['quantity']])
             style(relations, [20,42,16])
+            distribution_sheet(book,conn,{s['code'] for s in stores})
     style(sheet, [20,34,26,44,36,26,44,30,18])
     states = DataValidation(type='list', formula1='"Activo,Inactivo"')
     sheet.add_data_validation(states)
@@ -153,6 +154,7 @@ def transfer(content, actor, commit=False, version=None):
                 service.write_store(conn, record, actor, record['code'] if record['version'] is not None else None, types)
     return {'version':token,'creates':sum(record['version'] is None for record in records),
             'updates':sum(record['version'] is not None for record in records),'errors':errors,'committed':commit,
+            'columns':list(zip(FIELDS,COLUMNS))+[('action','Acción')],
             'sample':[{**record,'action':'Actualizar' if record['version'] is not None else 'Crear'} for record in records[:20]]}
 
 
@@ -173,3 +175,24 @@ def csv_bytes(search='', region='', commune='', status='', include_deleted=False
             values[-1] = 'Eliminado'
         writer.writerow(["'"+value if isinstance(value,str) and value.lstrip().startswith(('=','+','-','@')) else value for value in [*values,labels]])
     return ('\ufeff'+output.getvalue()).encode('utf-8')
+
+
+def distribution_sheet(book,conn,codes):
+    sheet=book.create_sheet('Distribuciones')
+    sheet.append(['Código PDV','Nombre de góndola en este PDV','Tipo de góndola','Ubicación / conjunto','Góndolas consecutivas','Categoría','Subcategorías','Ancho (cm)','Alto (cm)','Niveles','Profundidades por nivel (cm)'])
+    rows=[dict(r) for r in conn.execute('SELECT i.*,t.name AS type_name,t.width_cm,t.height_cm,t.depths_json FROM management_instances i JOIN management_shelf_types t ON t.id=i.type_id WHERE i.active=1').fetchall() if r['store_code'] in codes]
+    from infrastructure import _normalize
+    rows.sort(key=lambda r:(r['store_code'],_normalize(r['location']),r['location_position'] if r['location_position'] is not None else float('inf'),r['number']))
+    groups=[]
+    for row in rows:
+        classification=json.loads(row['classification_json'] or '{}')
+        if not row['label'] and not row['location'] and not classification.get('category'):continue
+        identity=(row['store_code'],row['type_id'],row['label'],_normalize(row['location']),classification.get('category',''),tuple(sorted(classification.get('subcategories',[]))))
+        previous=groups[-1] if groups else None
+        if previous and row['location'] and previous['identity']==identity and row['location_position']==previous['last']+1:
+            previous['count']+=1;previous['last']=row['location_position']
+        else:groups.append({'identity':identity,'row':row,'count':1,'last':row['location_position'],'classification':classification})
+    for group in groups:
+        row=group['row'];depths=json.loads(row['depths_json']);classification=group['classification']
+        append_text_row(sheet,[row['store_code'],row['label'],row['type_name'],row['location'],group['count'],classification.get('category',''),', '.join(classification.get('subcategories',[])),row['width_cm'],row['height_cm'],len(depths),'; '.join(f'Nivel {i+1}: {value}' for i,value in enumerate(depths))])
+    style(sheet,[20,35,24,32,24,28,40,18,18,14,48])

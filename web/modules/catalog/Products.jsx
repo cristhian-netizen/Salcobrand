@@ -230,7 +230,7 @@ export default function Products({ notify }) {
           </div>
         )}
       </Card>
-      {importing && <Modal title="Carga masiva de productos" wide onClose={() => setImporting(false)}><ProductExcel onSaved={catalog.reload}/></Modal>}
+      {importing && <Modal title="Carga masiva de productos" wide onClose={() => setImporting(false)}><ProductExcel onSaved={catalog.reload} filters={{search,brand,category,subcategory}}/></Modal>}
       {edit && (
         <Modal
           title={edit.id ? 'Editar producto' : 'Crear producto'}

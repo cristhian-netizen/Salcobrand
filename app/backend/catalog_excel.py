@@ -14,7 +14,11 @@ FIELDS = ["subBrand", "category", "subcategory", "name", "description", "sku", "
           "quantity", "height", "thickness", "width", "volume", "price", "unitPrice", "barcode"]
 
 
-def workbook_bytes(template=False):
+def export_values(product):
+    return {**product, 'unitPrice': product['price'] * (1 if product['saleUnit']=='unidad' else 1000) / product['quantity'] if product['price'] is not None else None}
+
+
+def workbook_bytes(template=False,search='',brand='',category='',subcategory=''):
     book = Workbook()
     sheet = book.active
     sheet.title = "Productos"
@@ -22,9 +26,13 @@ def workbook_bytes(template=False):
     sheet.freeze_panes = "A2"
     with db.get_conn() as conn:
         rows = [] if template else catalog.products(conn)
+    rows=[p for p in rows if (not brand or p['subBrand']==brand) and (not category or p['category']==category)
+          and (not subcategory or p['subcategory']==subcategory) and search.lower() in f"{p['name']} {p['sku']} {p['description']}".lower()]
     for product in rows:
-        values = {**product, "unitPrice": product["price"] * (1 if product["saleUnit"] == "unidad" else 1000) / product["quantity"] if product["price"] is not None else None}
+        values = export_values(product)
         sheet.append([values.get(key, "") for key in FIELDS])
+        for index in (9,10,11,12,13,14):sheet.cell(sheet.max_row,index).number_format='0.######'
+        sheet.cell(sheet.max_row,15).number_format='0.00'
         for cell in sheet[sheet.max_row]:
             if isinstance(cell.value, str):
                 cell.data_type = "s"
@@ -122,4 +130,5 @@ def transfer(content, actor, commit=False, version=None):
             catalog.changed(conn)
     return {"version": current_version, "creates": sum("id" not in r for r in records),
             "updates": sum("id" in r for r in records), "errors": errors,
-            "sample": [{"sku": r["sku"], "name": r["name"], "action": "Actualizar" if "id" in r else "Crear"} for r in records[:20]], "committed": commit}
+            "columns":list(zip(FIELDS,COLUMNS))+[('action','Acción')],
+            "sample": [{**{field:export_values(r).get(field, "") for field in FIELDS}, "action": "Actualizar" if "id" in r else "Crear"} for r in records[:20]], "committed": commit}

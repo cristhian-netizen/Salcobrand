@@ -114,7 +114,7 @@ def transfer(rows, actor, commit=False, version=None):
         for row in sorted(rows, key=lambda r: r['sheet'] != 'Catalogo'):
             values = row['values']
             result = {'sheet': row['sheet'], 'row': row['row'], 'sku': str(values.get('SKU') or ''),
-                      'category': str(values.get('Categoría') or ''), 'subcategory': str(values.get('Subcategoría') or ''), 'error': ''}
+                      'category': str(values.get('Categoría') or ''), 'subcategory': str(values.get('Subcategoría') or ''), 'subBrand': str(values.get('Submarca') or ''), 'ownBrand': str(values.get('Marca propia') or ''), 'error': ''}
             try:
                 category = _text(values.get('Categoría'), 'Categoría', 100, True)
                 sub = _text(values.get('Subcategoría'), 'Subcategoría', 100, True)

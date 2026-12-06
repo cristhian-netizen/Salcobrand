@@ -121,9 +121,9 @@ def router(require_admin):
         return service.delete_products([r.model_dump() for r in payload.products], user["username"])
 
     @api.get("/products.xlsx")
-    def export_products(template: bool = False):
+    def export_products(template: bool = False, search: str = "", brand: str = "", category: str = "", subcategory: str = ""):
         from catalog_excel import workbook_bytes
-        return Response(workbook_bytes(template), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        return Response(workbook_bytes(template,search,brand,category,subcategory), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": 'attachment; filename="' + ("Plantilla_Productos.xlsx" if template else "Productos.xlsx") + '"'})
 
     @api.post("/products/import")

@@ -37,11 +37,12 @@ def router(require_dashboard, require_report, store_scope):
             headers = ['PDV', 'Nombre PDV', 'Región', 'Comuna', 'Mediciones aprobadas', 'Días con lecturas', 'Última lectura', 'Días desde lectura', 'Intervalo días', 'Puntaje promedio']
             rows = [[item[key] for key in ('code', 'name', 'region', 'commune', 'count', 'days', 'last', 'age', 'gap', 'score')] for item in result['operation']['rows']]
         elif kind == 'locations':
-            headers = ['PDV', 'Nombre PDV', 'Región', 'Comuna', 'Encargado de Local', 'Mediciones', 'Rechazos', 'Puntaje promedio aprobado']
-            rows = [[item[key] for key in ('code', 'name', 'region', 'commune', 'manager', 'count', 'rejected', 'score')] for item in result['locations']]
+            headers = ['Región','Comuna','PDV','Encargado de Local','Mediciones','Rechazos','Tasa de rechazo (%)']
+            rows = [[item[key] for key in ('region','commune','name','manager','count','rejected','rejectionRate')]
+                    for item in sorted((r for r in result['locations'] if r['count']),key=lambda r:-r['rejected'])]
         elif kind == 'rejections':
-            headers = ['ID', 'Fecha', 'Hora', 'PDV', 'Nombre PDV', 'Región', 'Comuna', 'Medición hecha por', 'Motivo del rechazo']
-            rows = [[item[key] for key in ('id', 'date', 'time', 'store_id', 'store_name', 'region', 'commune', 'captured_by', 'note')] for item in result['rejected']]
+            headers = ['Persona','Mediciones realizadas','Rechazos','Tasa de rechazo (%)']
+            rows = [[item[key] for key in ('name','count','rejected','rejectionRate')] for item in result['authors']]
         elif kind == 'measurements':
             # Full filtered history, including more than the recent activity preview.
             filters = result['filters']

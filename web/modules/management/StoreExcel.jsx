@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, download } from '../../lib/sb';
 import { ErrorBox } from '../sb/ui';
 import DashboardTable from '../dashboard/DashboardTable';
+import TransferPreview from '../common/TransferPreview';
 
 export default function StoreExcel({ onSaved, onClose, endpoint = '/api/admin/store-transfer', templatePath = '/api/admin/store-transfer/workbook.xlsx?template=true', templateName = 'Plantilla_PDV.xlsx', columns = [
   ['code','Código PDV'],['name','Nombre local'],['store_type','Tipo PDV'],['region','Región'],['commune','Comuna'],['manager','Encargado de Local'],['action','Acción'],
@@ -56,7 +57,7 @@ export default function StoreExcel({ onSaved, onClose, endpoint = '/api/admin/st
       {!preview.errors.length && <p className="sb-hint">Vista previa de {preview.sample.length} de {preview.creates + preview.updates} filas válidas.</p>}
       {preview.errors.length ? <DashboardTable rows={preview.errors} columns={[
         ['sheet','Hoja'],['row','Fila'],['message','Error'],
-      ]} /> : <DashboardTable rows={preview.sample} columns={columns} />}
+      ]} /> : <TransferPreview rows={preview.sample} columns={preview.columns || columns} />}
     </>}
     <div className="sb-actions store-transfer-actions">
       <button type="button" className="action" disabled={busy || !preview || preview.errors.length > 0} onClick={() => transfer(file, true)}>Confirmar importación</button>

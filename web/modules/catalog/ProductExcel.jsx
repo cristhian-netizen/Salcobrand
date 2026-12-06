@@ -1,11 +1,11 @@
 'use client';
-import SortableTable from '../tables/SortableTable';
+import TransferPreview from '../common/TransferPreview';
 
 import { useState } from 'react';
 import { api, download } from '../../lib/sb';
 import { Card, ErrorBox } from '../sb/ui';
 
-export default function ProductExcel({ onSaved }) {
+export default function ProductExcel({ onSaved, filters = {} }) {
   const [preview, setPreview] = useState(null);
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -53,7 +53,7 @@ export default function ProductExcel({ onSaved }) {
     setError('');
     try {
       await download(
-        '/api/admin/catalog/products.xlsx?template=' + template,
+        '/api/admin/catalog/products.xlsx?' + new URLSearchParams({...filters,template:String(template)}),
         template ? 'Plantilla_Productos.xlsx' : 'Productos.xlsx',
       );
     } catch (e) {
@@ -66,7 +66,7 @@ export default function ProductExcel({ onSaved }) {
     <Card title="Excel de productos">
       <p>
         Revisa la vista previa antes de confirmar la importación. Las
-        fotografías se cargan en el producto.
+        fotografías se cargan en el producto. La exportación respeta los filtros de la tabla.
       </p>
       <div className="sb-actions">
         <button disabled={busy} onClick={() => exportFile(true)}>
@@ -113,26 +113,8 @@ export default function ProductExcel({ onSaved }) {
             </ul>
           ) : (
             <>
-              <div className="sb-table">
-                <SortableTable>
-                  <thead>
-                    <tr>
-                      <th>SKU</th>
-                      <th>Producto</th>
-                      <th>Acción</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {preview.sample.map((p) => (
-                      <tr key={p.sku}>
-                        <td>{p.sku}</td>
-                        <td>{p.name}</td>
-                        <td>{p.action}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </SortableTable>
-              </div>
+              <p className="sb-hint">Vista previa de {preview.sample.length} de {preview.creates + preview.updates} filas válidas. Desplaza la tabla para revisar todos los campos.</p>
+              <TransferPreview rows={preview.sample} columns={preview.columns || [['sku','SKU'],['name','Nombre producto'],['action','Acción']]}/>
               <button
                 className="action"
                 disabled={busy}

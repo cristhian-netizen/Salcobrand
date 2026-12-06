@@ -2,10 +2,9 @@
 import SortableTable from '../tables/SortableTable';
 
 import { useState } from 'react';
-import { SaveForm, StatusField, enc, sortByName } from '../management/shared';
+import { SaveForm, StatusField, enc, sortByName, alphabetical } from '../management/shared';
 import ReferenceField from './ReferenceField';
 import { detectedRows, cleanRow } from './detected-positions.mjs';
-import {subcategoryOptions} from '../settings/catalog.mjs';
 import { api } from '../../lib/sb';
 import { useApi, Loading, ErrorBox } from '../sb/ui';
 
@@ -45,7 +44,9 @@ function PlanogramForm({ plan, catalog, onSaved, onClose }) {
     ...plan,
   });
   const products = sortByName(catalog.products);
-  const subcategoryChoices=subcategoryOptions(catalog.classification.categories);
+  const categories=catalog.classification.categories;
+  const categoryChoices=alphabetical(Object.keys(categories));
+  const subcategoryChoices=alphabetical(categories[form.category] || []);
   const field = (key) => ({
     value: form[key],
     onChange: (e) => setForm({ ...form, [key]: e.target.value }),
@@ -80,7 +81,7 @@ function PlanogramForm({ plan, catalog, onSaved, onClose }) {
   function payload() {
     if (processing) throw Error('Espera a que termine de cargar el archivo.');
     if (Object.keys(catalog.classification.categories).length && !form.category) throw Error('Selecciona una categoría.');
-    if (!form.category || form.subcategories.length!==1) throw Error('Selecciona una única subcategoría.');
+    if (!form.category || form.subcategories.length!==1 || !subcategoryChoices.includes(form.subcategories[0])) throw Error('Selecciona una subcategoría de la categoría elegida.');
     const result = Object.fromEntries(
       [
         'category',
@@ -126,8 +127,8 @@ function PlanogramForm({ plan, catalog, onSaved, onClose }) {
       />
       <label>Góndolas que cubre el planograma<input type="number" min="1" max="30" step="1" required {...field('shelf_count')}/></label>
       <p className="sb-hint">Las posiciones del planograma deben describir el tramo completo. Una referencia de una góndola no se repetirá automáticamente para comparar varias.</p>
-      <label>Subcategoría del planograma<select required value={form.subcategories.length===1?JSON.stringify([form.category,form.subcategories[0]]):''} onChange={e=>{const choice=subcategoryChoices.find(c=>c.key===e.target.value);setForm({...form,category:choice?.category||'',subcategories:choice?[choice.subcategory]:[]});}}><option value="">Seleccionar subcategoría</option>{subcategoryChoices.map(c=><option key={c.key} value={c.key}>{c.subcategory} · {c.category}</option>)}</select></label>
-      <label>Categoría<input readOnly value={form.subcategories.length===1?form.category:''} placeholder="Se completa al elegir subcategoría"/></label>
+      <label>Categoría<select required value={form.category} onChange={e=>setForm({...form,category:e.target.value,subcategories:[]})}><option value="">Seleccionar categoría</option>{categoryChoices.map(category=><option key={category} value={category}>{category}</option>)}</select></label>
+      <label>Subcategoría del planograma<select required disabled={!form.category || !subcategoryChoices.length} value={form.subcategories.length===1?form.subcategories[0]:''} onChange={e=>setForm({...form,subcategories:e.target.value?[e.target.value]:[]})}><option value="">{!form.category?'Selecciona primero una categoría':subcategoryChoices.length?'Seleccionar subcategoría':'Sin subcategorías configuradas'}</option>{subcategoryChoices.map(subcategory=><option key={subcategory} value={subcategory}>{subcategory}</option>)}</select></label>
       {plan.subcategories?.length>1&&<p className="full sb-hint">Este registro anterior tiene varias subcategorías. Selecciona una para utilizar la asignación compartida.</p>}
       {!!plan.assigned_count&&<p className="full sb-hint">Los cambios se aplicarán a las próximas mediciones de los {plan.assigned_count} PDV asignados. Las mediciones anteriores se conservan.</p>}
       <p className="full sb-hint">Guarda el planograma y usa «Asignar a PDV» para seleccionar uno o varios locales.</p>

@@ -45,6 +45,9 @@ def workbook_bytes():
             for sub in subs:
                 append_text_row(refs, ['Subcategoría', sub, category, sub])
         style(refs, [24,36,36,36])
+    from template_guides import classification_template
+    with db.get_conn() as conn:
+        classification_template(book,state,catalog.products(conn))
     output = io.BytesIO()
     book.save(output)
     return output.getvalue()

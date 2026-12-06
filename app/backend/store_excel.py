@@ -64,9 +64,13 @@ def workbook_bytes(template=False, search="", region="", commune="", status="", 
             style(relations, [20,42,16])
             distribution_sheet(book,conn,{s['code'] for s in stores})
     style(sheet, [20,34,26,44,36,26,44,30,18])
-    states = DataValidation(type='list', formula1='"Activo,Inactivo"')
-    sheet.add_data_validation(states)
-    states.add('I2:I5001')
+    if template:
+        from template_guides import pdv_template
+        pdv_template(book,sheet,read_settings()['state'],service.REGIONS)
+    else:
+        states = DataValidation(type='list', formula1='"Activo,Inactivo"')
+        sheet.add_data_validation(states)
+        states.add('I2:I5001')
     output = io.BytesIO()
     book.save(output)
     return output.getvalue()

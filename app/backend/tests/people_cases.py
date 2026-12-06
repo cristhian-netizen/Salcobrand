@@ -185,7 +185,7 @@ class PeopleCases:
         from people_excel import COLUMNS
         response=self.client('admin').get('/api/admin/people/template.xlsx')
         book=load_workbook(io.BytesIO(response.content))
-        self.assertEqual(book.sheetnames,['Personas'])
+        self.assertEqual(book.sheetnames,['Personas','Instrucciones','_Listas'])
         self.assertEqual([cell.value for cell in book['Personas'][1]],COLUMNS)
         book.close()
         payload={**self.person_payload('excel-person'),'role':'Analista','startDate':datetime(2026,1,2),'storeCode':'L128'}

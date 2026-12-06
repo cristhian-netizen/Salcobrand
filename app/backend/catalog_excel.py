@@ -39,6 +39,10 @@ def workbook_bytes(template=False,search='',brand='',category='',subcategory='')
     for column in sheet.columns:
         sheet.column_dimensions[column[0].column_letter].width = 24
     sheet.column_dimensions["O"].width = 36
+    if template:
+        from template_guides import product_template
+        from settings_service import read
+        product_template(book,sheet,read()['state'])
     output = io.BytesIO()
     book.save(output)
     return output.getvalue()

@@ -25,6 +25,9 @@ def template_bytes():
     sheet.append(COLUMNS)
     style(sheet, [24,24,24,36,18,18,20,28,24,30,20])
     sheet.column_dimensions['K'].number_format = '@'
+    from template_guides import people_template
+    from infrastructure import list_stores
+    people_template(book,sheet,[s['code'] for s in list_stores()])
     output = io.BytesIO()
     book.save(output)
     return output.getvalue()
